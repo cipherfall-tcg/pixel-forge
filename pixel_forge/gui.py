@@ -57,6 +57,7 @@ from . import __version__
 from .methods import METHODS, dimensions, extension, parameters
 from .model import Comparison, Node, Session
 from .runtime import worker_command
+from .theme import ACCENT, BACKGROUND, MUTED, TEXT
 
 
 class ImageView(QGraphicsView):
@@ -118,19 +119,19 @@ class ImageView(QGraphicsView):
         if self.scene().items():
             return
         painter = QPainter(self.viewport())
-        painter.fillRect(self.viewport().rect(), QColor("#101721"))
+        painter.fillRect(self.viewport().rect(), QColor(BACKGROUND))
         center = self.viewport().rect().center()
-        painter.setPen(QColor("#426258"))
-        painter.setBrush(QColor("#1d302d"))
+        painter.setPen(QColor("#146577"))
+        painter.setBrush(QColor("#0b3546"))
         painter.drawRoundedRect(QRectF(center.x() - 23, center.y() - 68, 46, 46), 10, 10)
-        painter.setPen(QColor("#65dfba"))
+        painter.setPen(QColor(ACCENT))
         painter.drawLine(center.x() - 9, center.y() - 45, center.x() + 9, center.y() - 45)
         painter.drawLine(center.x(), center.y() - 54, center.x(), center.y() - 36)
         font = QFont(self.font())
         font.setPointSize(12)
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
-        painter.setPen(QColor("#c7d6ea"))
+        painter.setPen(QColor(TEXT))
         painter.drawText(
             QRectF(8, center.y() - 8, self.viewport().width() - 16, 28),
             Qt.AlignmentFlag.AlignCenter,
@@ -139,7 +140,7 @@ class ImageView(QGraphicsView):
         font.setPointSize(9)
         font.setWeight(QFont.Weight.Normal)
         painter.setFont(font)
-        painter.setPen(QColor("#7187a4"))
+        painter.setPen(QColor(MUTED))
         painter.drawText(
             QRectF(8, center.y() + 23, self.viewport().width() - 16, 38),
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,

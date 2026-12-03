@@ -2,6 +2,10 @@
 
 ![Pixel Forge workspace](screenshots/workspace.png)
 
+The workspace uses Cipherfall’s navy, cyan, magenta, and gold palette. Cyan marks
+actions and selections, the B badge uses magenta, and gold identifies shortlisted
+versions. Artwork viewing backgrounds remain neutral.
+
 ## Open and generate
 
 Launch **Pixel Forge** (`pixel-forge-gui` from a source installation). Drag one

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Applied Cipherfall’s navy, cyan, magenta, and gold palette to the native GUI.
+- Updated the app icon, empty previews, selections, progress bar, and guide screenshot.
+- Kept artwork viewing backgrounds neutral for color comparison.
+
 ## 0.1.1
 
 - Redesigned the native GUI with a dark studio palette, clear panel headings,
