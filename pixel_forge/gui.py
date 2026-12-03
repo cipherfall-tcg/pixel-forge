@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QAction,
     QBrush,
     QColor,
+    QFont,
     QImageReader,
     QKeySequence,
     QPainter,
@@ -37,12 +38,15 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -57,9 +61,12 @@ from .runtime import worker_command
 
 class ImageView(QGraphicsView):
     moved = Signal(object)
+    loaded = Signal(object)
 
-    def __init__(self):
+    def __init__(self, empty_title="Drop an image", empty_hint="PNG, JPEG or SVG"):
         super().__init__()
+        self.empty_title = empty_title
+        self.empty_hint = empty_hint
         self.setScene(QGraphicsScene(self))
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
@@ -85,6 +92,7 @@ class ImageView(QGraphicsView):
         item.setScale(1000 / bounds.width())
         self.scene().setSceneRect(QRectF(0, 0, 1000, bounds.height() * 1000 / bounds.width()))
         self.fit()
+        self.loaded.emit(node)
 
     def fit(self):
         self.fitInView(self.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
@@ -104,6 +112,40 @@ class ImageView(QGraphicsView):
         super().mouseMoveEvent(event)
         if event.buttons():
             self.moved.emit(self)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.scene().items():
+            return
+        painter = QPainter(self.viewport())
+        painter.fillRect(self.viewport().rect(), QColor("#101721"))
+        center = self.viewport().rect().center()
+        painter.setPen(QColor("#426258"))
+        painter.setBrush(QColor("#1d302d"))
+        painter.drawRoundedRect(QRectF(center.x() - 23, center.y() - 68, 46, 46), 10, 10)
+        painter.setPen(QColor("#65dfba"))
+        painter.drawLine(center.x() - 9, center.y() - 45, center.x() + 9, center.y() - 45)
+        painter.drawLine(center.x(), center.y() - 54, center.x(), center.y() - 36)
+        font = QFont(self.font())
+        font.setPointSize(12)
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        painter.setPen(QColor("#c7d6ea"))
+        painter.drawText(
+            QRectF(8, center.y() - 8, self.viewport().width() - 16, 28),
+            Qt.AlignmentFlag.AlignCenter,
+            self.empty_title,
+        )
+        font.setPointSize(9)
+        font.setWeight(QFont.Weight.Normal)
+        painter.setFont(font)
+        painter.setPen(QColor("#7187a4"))
+        painter.drawText(
+            QRectF(8, center.y() + 23, self.viewport().width() - 16, 38),
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,
+            self.empty_hint,
+        )
+        painter.end()
 
     def background(self, name):
         if name == "Checkerboard":
@@ -147,146 +189,304 @@ class Window(QMainWindow):
             self.resize(min(1440, bounds.width() - 40), min(940, bounds.height() - 60))
 
     def _build(self):
+        from .theme import VariantDelegate, apply, logo
+
+        apply(self)
+
+        def label(text, role=None, name=None):
+            widget = QLabel(text)
+            if role:
+                widget.setProperty("role", role)
+            if name:
+                widget.setObjectName(name)
+            widget.setTextFormat(Qt.TextFormat.PlainText)
+            return widget
+
+        def button(text, callback, tone=None):
+            widget = QPushButton(text)
+            widget.clicked.connect(callback)
+            if tone:
+                widget.setProperty("tone", tone)
+            return widget
+
         open_action = QAction("Open image…", self)
         open_action.setShortcut(QKeySequence.StandardKey.Open)
         open_action.triggered.connect(self.open_dialog)
         self.menuBar().addMenu("File").addAction(open_action)
         toolbar = self.addToolBar("Workspace")
+        toolbar.setMovable(False)
+        toolbar.setFloatable(False)
+        mark = QLabel()
+        mark.setPixmap(logo().pixmap(26, 26))
+        toolbar.addWidget(mark)
+        toolbar.addWidget(label("PIXEL FORGE", name="brand"))
+        toolbar.addSeparator()
         toolbar.addAction(open_action)
+        toolbar.widgetForAction(open_action).setObjectName("openImageButton")
+        toolbar.addSeparator()
         for title, callback in [
             ("Fit", self.fit_views),
             ("1:1 pixels", self.native_views),
-            ("Compare original", self.compare_original),
-            ("Compare previous", self.compare_previous),
+            ("Original", self.compare_original),
+            ("Previous step", self.compare_previous),
         ]:
             action = toolbar.addAction(title)
             action.triggered.connect(callback)
+        toolbar.addSeparator()
         self.background = QComboBox()
+        self.background.setToolTip("Preview background — does not change exported images")
         self.background.addItems(["Black", "White", "Gray", "Checkerboard"])
         self.background.currentTextChanged.connect(self.change_background)
         toolbar.addWidget(self.background)
-        self.blind = QCheckBox("Hide method labels")
+        self.blind = QCheckBox("Hide A/B labels")
+        self.blind.setToolTip("Hide method names in the two comparison panes")
         self.blind.toggled.connect(self.show_pair)
         toolbar.addWidget(self.blind)
+
         splitter = QSplitter()
+        splitter.setObjectName("workspace")
+        splitter.setChildrenCollapsible(False)
         self.setCentralWidget(splitter)
         left = QWidget()
+        left.setObjectName("sidebar")
+        left.setMinimumWidth(190)
         left_layout = QVBoxLayout(left)
-        left_layout.addWidget(QLabel("History — select any result"))
+        left_layout.setContentsMargins(16, 20, 12, 16)
+        left_layout.setSpacing(10)
+        left_layout.addWidget(label("SESSION", "eyebrow"))
+        left_layout.addWidget(label("History", "heading"))
+        hint = label("Return to any earlier result", "muted")
+        hint.setWordWrap(True)
+        left_layout.addWidget(hint)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Processing history"])
+        self.tree.setHeaderHidden(True)
+        self.tree.setIndentation(14)
+        self.tree.setUniformRowHeights(True)
         self.tree.currentItemChanged.connect(self.select_tree)
-        left_layout.addWidget(self.tree)
-        self.shortlist_only = QCheckBox("Show shortlist only")
-        self.shortlist_only.toggled.connect(self.refresh_candidates)
-        left_layout.addWidget(self.shortlist_only)
-        self.details = QLabel("Drop a PNG, JPEG, or generated SVG to begin.")
+        left_layout.addWidget(self.tree, 1)
+        left_layout.addWidget(label("SELECTED RESULT", "eyebrow"))
+        self.details = label(
+            "Your image and processing details will appear here.", name="inspector"
+        )
         self.details.setWordWrap(True)
         self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.details.setTextFormat(Qt.TextFormat.PlainText)
         left_layout.addWidget(self.details)
         splitter.addWidget(left)
+
         middle = QWidget()
+        middle.setObjectName("workspace")
         middle_layout = QVBoxLayout(middle)
-        self.input_label = QLabel("Current input: none")
+        middle_layout.setContentsMargins(18, 20, 18, 16)
+        middle_layout.setSpacing(12)
+        middle_layout.addWidget(label("WORKSPACE", "eyebrow"))
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("Compare & refine", "heading"))
+        title_row.addStretch()
+        middle_layout.addLayout(title_row)
+        self.input_label = label("Drop an image to begin", name="inputName")
+        self.input_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         middle_layout.addWidget(self.input_label)
         self.pair_split = QSplitter()
-        self.views = [ImageView(), ImageView()]
+        self.pair_split.setChildrenCollapsible(False)
+        self.views = [
+            ImageView("Drop your artwork here", "PNG, JPEG or SVG · or use Open image"),
+            ImageView("Explore the possibilities", "Generate effects, then select a variant"),
+        ]
         self.view_labels = []
-        for view in self.views:
+        self.view_meta = []
+        for index, view in enumerate(self.views):
             panel = QWidget()
+            panel.setObjectName("previewCard")
             layout = QVBoxLayout(panel)
-            label = QLabel("")
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            self.view_labels.append(label)
-            layout.addWidget(label)
-            layout.addWidget(view)
+            layout.setContentsMargins(10, 10, 10, 10)
+            layout.setSpacing(10)
+            header = QHBoxLayout()
+            header.setSpacing(8)
+            badge = label("A" if index == 0 else "B", name="badgeA" if index == 0 else "badgeB")
+            header.addWidget(badge)
+            name = label("Current input" if index == 0 else "Selected variant", "paneTitle")
+            name.setMinimumWidth(0)
+            name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self.view_labels.append(name)
+            header.addWidget(name, 1)
+            meta = label("", "paneMeta")
+            self.view_meta.append(meta)
+            header.addWidget(meta)
+            layout.addLayout(header)
+            layout.addWidget(view, 1)
             self.pair_split.addWidget(panel)
             view.moved.connect(self.sync_views)
-        middle_layout.addWidget(self.pair_split, 4)
+            view.loaded.connect(
+                lambda node, i=index: self.view_meta[i].setText(
+                    f"{node.size[0]} × {node.size[1]} · {node.path.suffix[1:].upper()}"
+                )
+            )
+        middle_layout.addWidget(self.pair_split, 5)
+
         controls = QHBoxLayout()
-        for text, action in [
-            ("Prefer A [A]", lambda: self.choose("a")),
-            ("Prefer B [B]", lambda: self.choose("b")),
-            ("Tie [T]", lambda: self.choose("tie")),
-            ("Skip [S]", lambda: self.choose("skip")),
-            ("Undo [Ctrl+Z]", self.undo),
-            ("Swap A/B", self.swap),
-        ]:
-            button = QPushButton(text)
-            button.clicked.connect(action)
-            controls.addWidget(button)
+        controls.setSpacing(7)
+        for index, (text, action) in enumerate(
+            [
+                ("Prefer A  [A]", lambda: self.choose("a")),
+                ("Prefer B  [B]", lambda: self.choose("b")),
+                ("Tie  [T]", lambda: self.choose("tie")),
+                ("Skip  [S]", lambda: self.choose("skip")),
+                ("Undo", self.undo),
+                ("Swap A/B", self.swap),
+            ]
+        ):
+            item = button(text, action, "choice" if index < 2 else "quiet")
+            if index == 4:
+                item.setToolTip("Undo comparison · Ctrl+Z")
+            controls.addWidget(item, 1 if index < 2 else 0)
         middle_layout.addLayout(controls)
-        self.compare_label = QLabel("Select a candidate to inspect it.")
+        self.compare_label = label("Inspect variants or start a guided A/B comparison.", "muted")
         middle_layout.addWidget(self.compare_label)
+        variants_header = QHBoxLayout()
+        variants_header.addWidget(label("Variants", "section"))
+        self.candidate_count = label("0", name="versionCount")
+        variants_header.addWidget(self.candidate_count)
+        variants_header.addStretch()
+        self.shortlist_only = QCheckBox("Shortlist only")
+        self.shortlist_only.toggled.connect(self.refresh_candidates)
+        variants_header.addWidget(self.shortlist_only)
+        middle_layout.addLayout(variants_header)
         self.candidates = QListWidget()
         self.candidates.setViewMode(QListWidget.ViewMode.IconMode)
-        self.candidates.setIconSize(QSize(130, 130))
-        self.candidates.setGridSize(QSize(155, 175))
+        self.candidates.setIconSize(QSize(132, 122))
+        self.candidates.setGridSize(QSize(164, 184))
+        self.candidates.setItemDelegate(VariantDelegate(self.candidates))
+        self.candidates.setMouseTracking(True)
         self.candidates.setWordWrap(True)
         self.candidates.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.candidates.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.candidates.currentItemChanged.connect(self.select_candidate)
-        middle_layout.addWidget(self.candidates, 2)
+        middle_layout.addWidget(self.candidates, 3)
         splitter.addWidget(middle)
+
         right = QWidget()
+        right.setObjectName("processPanel")
+        right.setMinimumWidth(275)
         right_layout = QVBoxLayout(right)
-        settings = QGroupBox("Effects — applied independently to current input")
+        right_layout.setContentsMargins(16, 20, 16, 14)
+        right_layout.setSpacing(7)
+        right_layout.addWidget(label("PROCESS", "eyebrow"))
+        right_layout.addWidget(label("Effects & output", "section"))
+        config = QWidget()
+        config_layout = QVBoxLayout(config)
+        config_layout.setContentsMargins(0, 0, 0, 0)
+        config_layout.setSpacing(10)
+        settings = QGroupBox("Output settings")
         form = QFormLayout(settings)
         self.factor = QDoubleSpinBox()
         self.factor.setRange(0.1, 16)
         self.factor.setValue(4)
         self.factor.setSingleStep(0.5)
-        form.addRow("Variable scale", self.factor)
+        form.addRow("Scale factor", self.factor)
+        self.factor.valueChanged.connect(self.update_estimates)
+        config_layout.addWidget(settings)
+
+        effects = QGroupBox("Effects")
+        effect_layout = QVBoxLayout(effects)
+        effect_layout.setSpacing(2)
+        toggles = QHBoxLayout()
+        toggles.addWidget(label("Apply to current input", "muted"), 1)
+        toggles.addWidget(button("All", lambda: self.set_effects(True), "quiet"))
+        toggles.addWidget(button("None", lambda: self.set_effects(False), "quiet"))
+        effect_layout.addLayout(toggles)
+        self.method_checks = {}
+        for heading, methods in [
+            ("VECTOR", ["pixelpure", "smooth", "depixelization"]),
+            ("SCALING", ["scale", "nearest_neighbor", "bicubic", "lanczos"]),
+            ("PIXEL ART", ["scale2x", "scale4x", "hq2x", "hq4x", "xbrz"]),
+        ]:
+            group_label = label(heading, "eyebrow")
+            group_label.setContentsMargins(0, 9, 0, 3)
+            effect_layout.addWidget(group_label)
+            for method_id in methods:
+                method = next(m for m in METHODS if m.id == method_id)
+                checkbox = QCheckBox(method.label)
+                checkbox.setChecked(True)
+                self.method_checks[method.id] = checkbox
+                effect_layout.addWidget(checkbox)
+        config_layout.addWidget(effects)
+        advanced_button = QToolButton()
+        advanced_button.setText("Advanced settings")
+        advanced_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        advanced_button.setArrowType(Qt.ArrowType.RightArrow)
+        advanced_button.setCheckable(True)
+        advanced_button.setProperty("tone", "quiet")
+        advanced = QWidget()
+        advanced_form = QFormLayout(advanced)
+        advanced_form.setContentsMargins(0, 3, 0, 3)
         self.limit = QSpinBox()
         self.limit.setRange(1, 128)
         self.limit.setValue(16)
-        form.addRow("Candidate limit (MP)", self.limit)
+        advanced_form.addRow("Limit (MP)", self.limit)
         self.preset = QComboBox()
         self.preset.addItems(["detail", "soft"])
-        form.addRow("Trace preset", self.preset)
-        self.optimize = QCheckBox("Optimize depixelization (slower)")
-        form.addRow(self.optimize)
-        self.method_checks = {}
-        for method in METHODS:
-            checkbox = QCheckBox(method.label)
-            checkbox.setChecked(True)
-            self.method_checks[method.id] = checkbox
-            form.addRow(checkbox)
-        self.factor.valueChanged.connect(self.update_estimates)
-        right_layout.addWidget(settings)
-        self.generate_button = QPushButton("Generate effects")
-        self.generate_button.clicked.connect(self.generate)
+        advanced_form.addRow("Trace preset", self.preset)
+        self.optimize = QCheckBox("Optimize depixelization")
+        advanced_form.addRow(self.optimize)
+        advanced.setVisible(False)
+        advanced_button.toggled.connect(advanced.setVisible)
+        advanced_button.toggled.connect(
+            lambda checked: advanced_button.setArrowType(
+                Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
+            )
+        )
+        config_layout.addWidget(advanced_button)
+        config_layout.addWidget(advanced)
+        config_layout.addStretch()
+        config_scroll = QScrollArea()
+        config_scroll.setWidgetResizable(True)
+        config_scroll.setWidget(config)
+        right_layout.addWidget(config_scroll, 1)
+
+        self.generate_button = button("Generate effects", self.generate, "primary")
         right_layout.addWidget(self.generate_button)
-        self.cancel_button = QPushButton("Cancel pending work")
-        self.cancel_button.clicked.connect(self.cancel)
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.setValue(0)
+        right_layout.addWidget(self.progress)
+        self.cancel_button = button("Cancel pending work", self.cancel, "quiet")
         self.cancel_button.setEnabled(False)
         right_layout.addWidget(self.cancel_button)
-        self.progress = QProgressBar()
-        right_layout.addWidget(self.progress)
+        right_layout.addSpacing(2)
+        right_layout.addWidget(label("SELECTION", "eyebrow"))
+        right_layout.addWidget(button("Start / resume A/B", self.start_comparison))
+        right_layout.addWidget(button("Use selected as input", self.use_input))
+        shortlist_row = QHBoxLayout()
+        shortlist_row.addWidget(button("Shortlist ★", self.toggle_shortlist, "quiet"))
+        shortlist_row.addWidget(button("Copy recipe", self.copy_recipe, "quiet"))
+        right_layout.addLayout(shortlist_row)
+
+        save_action = QAction("Save image…", self)
+        save_action.triggered.connect(self.save_image)
+        self.save_button = QToolButton()
+        self.save_button.setObjectName("saveButton")
+        self.save_button.setDefaultAction(save_action)
+        self.save_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.save_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.save_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        save_menu = QMenu(self.save_button)
         for title, callback in [
-            ("Start / resume A/B", self.start_comparison),
-            ("Use selected as input", self.use_input),
-            ("Toggle shortlist ★", self.toggle_shortlist),
-            ("Save image…", self.save_image),
             ("Export PNG…", self.export_png),
             ("Export shortlist…", self.export_shortlist),
             ("Copy processing recipe", self.copy_recipe),
-            ("Retry failed methods", self.retry),
         ]:
-            button = QPushButton(title)
-            button.clicked.connect(callback)
-            right_layout.addWidget(button)
-        self.status = QLabel("Session history is temporary. Export images before closing.")
+            action = save_menu.addAction(title)
+            action.triggered.connect(callback)
+        self.save_button.setMenu(save_menu)
+        right_layout.addWidget(self.save_button)
+        right_layout.addWidget(button("Retry failed methods", self.retry, "quiet"))
+        self.status = label(
+            "Local processing. Session history clears when you close.", name="status"
+        )
         self.status.setWordWrap(True)
-        self.status.setTextFormat(Qt.TextFormat.PlainText)
         right_layout.addWidget(self.status)
-        right_layout.addStretch()
-        right_scroll = QScrollArea()
-        right_scroll.setWidgetResizable(True)
-        right_scroll.setWidget(right)
-        splitter.addWidget(right_scroll)
-        splitter.setSizes([250, 880, 310])
+        splitter.addWidget(right)
+        splitter.setSizes([220, 920, 300])
         for key, callback in [
             ("A", lambda: self.choose("a")),
             ("B", lambda: self.choose("b")),
@@ -299,6 +499,10 @@ class Window(QMainWindow):
             action.triggered.connect(callback)
             self.addAction(action)
         self.change_background("Black")
+
+    def set_effects(self, checked):
+        for checkbox in self.method_checks.values():
+            checkbox.setChecked(checked)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
@@ -506,8 +710,8 @@ class Window(QMainWindow):
             root = self.session.nodes[self.session.input]
             self.views[0].load(root)
             self.views[1].load(node)
-            self.view_labels[0].setText("A: Current input")
-            self.view_labels[1].setText("B: " + node.label)
+            self.view_labels[0].setText("Current input")
+            self.view_labels[1].setText(node.label)
 
     def use_input(self):
         if self.process or self.queue:
@@ -623,6 +827,7 @@ class Window(QMainWindow):
                 item.setIcon(QIcon(str(node.preview)))
             item.setToolTip(self.session.recipe(node_id))
             self.candidates.addItem(item)
+        self.candidate_count.setText(str(self.candidates.count()))
         self.candidates.blockSignals(False)
 
     def start_comparison(self):
@@ -656,9 +861,7 @@ class Window(QMainWindow):
         for i, node_id in enumerate(self.pair_ids()):
             node = self.session.nodes[node_id]
             self.views[i].load(node)
-            self.view_labels[i].setText(
-                ("A" if i == 0 else "B") + ("" if self.blind.isChecked() else ": " + node.label)
-            )
+            self.view_labels[i].setText("Hidden method" if self.blind.isChecked() else node.label)
         remaining = len(self.comparison.queue)
         self.compare_label.setText(
             f"{remaining} challengers remaining"

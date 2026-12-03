@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- Redesigned the native GUI with a dark studio palette, clear panel headings,
+  framed A/B previews, and consistent thumbnail cards.
+- Grouped effects by purpose, added All/None controls, and collapsed advanced
+  settings to keep routine choices simple.
+- Kept generation, comparison, and Save controls visible while settings scroll.
+- Combined PNG and shortlist export options in the Save menu and refreshed the
+  public GUI guide and screenshot.
+
 ## 0.1.0
 
 - Standalone AGPL Pixel Forge desktop GUI and chainable CLI.

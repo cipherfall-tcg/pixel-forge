@@ -9,10 +9,15 @@ PNG, JPEG, or generated SVG onto the window, or use **Open image** / Ctrl+O.
 Opening another image replaces the current temporary session after confirmation.
 
 The current input is named above the image panes. Choose effects in the right
-panel, set the variable scale (default 4), and press **Generate effects**. Each
+panel, set the Scale factor (default 4), and press **Generate effects**. Each
 checked effect runs independently on that input. Fixed Scale2x/HQ2x methods stay
 2× and Scale4x/HQ4x stay 4×. xBRZ accepts integer factors 2–6. Invalid or oversized
 choices are skipped with an explanation. Hover an effect to see estimated size.
+
+Effects are grouped into Vector, Scaling, and Pixel Art sections. Use **All** or
+**None** to select a starting set. Expand **Advanced settings** for the pixel limit,
+trace preset, and depixelization optimization. Only the settings scroll; generation,
+comparison, and Save controls remain visible.
 
 A single worker runs at a time. Completed results appear progressively. Use
 **Cancel pending work** to stop the current worker and remaining queue; completed
@@ -29,8 +34,8 @@ pixel scale and synchronizes the other pane. This is a viewing control: it does
 not change the file or add a processing step.
 
 Choose black, white, gray, or checkerboard backgrounds to check transparency.
-Viewing backgrounds are not burned into exports. **Compare original** and
-**Compare previous** provide direct reference comparisons.
+Viewing backgrounds are not burned into exports. **Original** and
+**Previous step** provide direct reference comparisons.
 
 ## A/B selection
 
@@ -45,11 +50,11 @@ a turn as challenger. This finds a favorite plus alternatives, not a full rankin
 | S / Skip | Leave the challenger undecided and move on |
 | Ctrl+Z / Undo | Restore the preceding comparison state |
 | Swap A/B | Swap display positions without changing the candidates |
-| Hide method labels | Hide pane labels during comparison |
+| Hide A/B labels | Hide pane labels during comparison |
 
 Comparison progress is retained within the session: inspect another result, then
 use Start / resume A/B to continue that round. All candidates remain in the history tree. Select any candidate to inspect or
-shortlist it. **Toggle shortlist ★** marks the selection; **Show shortlist only**
+shortlist it. **Shortlist ★** marks the selection; **Shortlist only**
 filters the candidate grid. A/B choices do not automatically start processing.
 
 ## Build another branch
@@ -58,13 +63,16 @@ Select a result and press **Use selected as input**. Adjust settings and press
 Generate again. This creates a new branch beneath that result. Earlier rounds
 remain in the tree, so you can explore alternatives without deleting anything.
 Revisiting an identical operation reuses its completed result within the session.
-**Copy processing recipe** copies the readable chain and parameters.
+**Copy recipe** copies the readable chain and parameters.
 
 Repeated upscaling multiplies dimensions and can quickly become expensive. The
 candidate limit defaults to 16 megapixels; reduce scaling or deliberately raise
 the limit if needed. The limit is per output, not a claim about total memory use.
 
 ## Save images
+
+The mint **Save image** split button is always visible at the bottom of the right
+panel. Its arrow menu contains PNG and shortlist export options.
 
 - **Save image** opens a native dialog and copies the selected file in its actual
   format, retaining SVG vectors or existing PNG/JPEG bytes. Output names keep
