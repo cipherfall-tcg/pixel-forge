@@ -6,11 +6,26 @@ The workspace uses Cipherfall’s navy, cyan, magenta, and gold palette. Cyan ma
 actions and selections, the B badge uses magenta, and gold identifies shortlisted
 versions. Artwork viewing backgrounds remain neutral.
 
-## Open and generate
+## Add files and generate
 
-Launch **Pixel Forge** (`pixel-forge-gui` from a source installation). Drag one
-PNG, JPEG, or generated SVG onto the window, or use **Open image** / Ctrl+O.
-Opening another image replaces the current temporary session after confirmation.
+Launch **Pixel Forge** (`pixel-forge-gui` from a source installation). Drag one or
+several PNG, JPEG, or generated SVG files onto the window, or use **Add images** /
+Ctrl+O and select several files. Source launches also accept multiple filenames:
+
+```sh
+pixel-forge-gui examples/robot.png examples/scene.jpg
+```
+
+The **Files** browser shows thumbnails, status, and batch-selection checkboxes.
+Click a filename to switch workspaces; checking a file selects it for batch actions.
+Each image keeps its own history, current input, shortlist, chosen output, and A/B
+progress. Adding more files preserves your work. Duplicate filenames are supported.
+Unsupported files are reported together; an unreadable image shows a Failed status
+without preventing other imports.
+
+**Remove** removes the active file; **Clear** removes all files. Generated histories
+require confirmation before removal. Removal is disabled for files with pending
+jobs; finish or cancel those jobs first.
 
 The current input is named above the image panes. Choose effects in the right
 panel, set the Scale factor (default 4), and press **Generate effects**. Each
@@ -22,6 +37,25 @@ Effects are grouped into Vector, Scaling, and Pixel Art sections. Use **All** or
 **None** to select a starting set. Expand **Advanced settings** for the pixel limit,
 trace preset, and depixelization optimization. Only the settings scroll; generation,
 comparison, and Save controls remain visible.
+
+### Batch processing
+
+New files are checked for batch actions by default. **Generate for selected files
+(N)** runs the checked effects on each checked file’s **current input**, using the
+settings captured when you click the button. It does not automatically choose a
+new input or export choice. To extend chains, choose **Use selected as input**
+within each file, then run another batch. Settings are shared across the window.
+
+Switch files while a batch is running to inspect completed results. A/B choices
+remain within one image. The progress bar covers the queued jobs across all files;
+each file shows its own status. **Cancel pending work** cancels the active worker
+and the entire remaining queue, preserving completed results and cached results.
+Use **Retry failed methods** in a file’s workspace to retry its failed effects.
+
+For example, add `examples/robot.png` and `examples/scene.jpg`, check both files,
+choose Pixelpure SVG and HQ2x, then generate for selected files. Review each image
+individually, select a result, and click **Choose as output**. Finally use the Save
+menu to save the chosen outputs for both files.
 
 A single worker runs at a time. Completed results appear progressively. Use
 **Cancel pending work** to stop the current worker and remaining queue; completed
@@ -75,8 +109,8 @@ the limit if needed. The limit is per output, not a claim about total memory use
 
 ## Save images
 
-The mint **Save image** split button is always visible at the bottom of the right
-panel. Its arrow menu contains PNG and shortlist export options.
+The cyan **Save image** split button is always visible at the bottom of the right
+panel. Its arrow menu contains PNG, shortlist, and multi-file export options.
 
 - **Save image** opens a native dialog and copies the selected file in its actual
   format, retaining SVG vectors or existing PNG/JPEG bytes. Output names keep
@@ -85,6 +119,22 @@ panel. Its arrow menu contains PNG and shortlist export options.
   Raster resizing uses Lanczos; SVG output is rendered at that resolution.
 - **Export shortlist** copies shortlisted results into a chosen folder. If a
   filename already exists, a result ID is added rather than overwriting it.
+
+**Choose as output** explicitly marks the selected result for that file. It is
+independent of **Use selected as input**, and inspecting other results does not
+change the chosen output. The Files browser marks files with an output choice.
+
+Check the files you want to export and use the Save menu:
+
+- **Save chosen outputs for selected files** saves one explicitly chosen result
+  per checked file. Files with no chosen output are listed in the export report.
+- **Export shortlists for selected files** saves every shortlisted result per
+  checked file. Files with empty shortlists are listed in the export report.
+
+Each bulk export creates a folder named after the source image. Existing folders
+and files receive numeric suffixes, so repeated exports and duplicate source names
+never replace earlier exports. Files keep their operation chains and actual formats.
+The export report lists the saved count, missing choices, and any write errors.
 
 Exports are the only persistent user data. Closing the app cancels outstanding
 work and discards temporary history, branches, comparison choices and caches.

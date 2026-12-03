@@ -49,6 +49,8 @@ QTreeWidget { background: transparent; border: none; outline: none; font-size: 1
 QTreeWidget::item { padding: 6px 4px; margin: 1px 0px; border-radius: 5px; }
 QTreeWidget::item:hover { background: #223044; }
 QTreeWidget::item:selected { background: #0b3546; color: #8df8ff; }
+QListWidget#fileBrowser::item { padding: 5px 2px; border-radius: 5px; }
+QListWidget#fileBrowser::item:selected { background: #0b3546; color: #8df8ff; }
 QListWidget { background: transparent; border: none; outline: none; padding: 0px; }
 QGroupBox { background: #101c2d; border: 1px solid #2c3a4e; border-radius: 8px;
             margin-top: 15px; padding: 14px 10px 10px 10px; }

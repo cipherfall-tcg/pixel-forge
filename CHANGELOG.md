@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+- Added multi-file picker and drag/drop with independent histories, current inputs,
+  A/B progress, shortlists, and explicit export choices.
+- Added batch effects using each checked file’s current input, with file-owned jobs,
+  global queue progress, cancellation, and per-file failure retries.
+- Added chosen-output and shortlist bulk exports with collision-safe source folders.
+- Updated the GUI guide, examples, screenshot, and native package smoke checks.
+
 ## 0.1.2
 
 - Applied Cipherfall’s navy, cyan, magenta, and gold palette to the native GUI.

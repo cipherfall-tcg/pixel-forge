@@ -3,7 +3,6 @@
 import json
 import shutil
 import sys
-import tempfile
 import uuid
 from collections import deque
 from pathlib import Path
@@ -55,7 +54,7 @@ from PySide6.QtWidgets import (
 
 from . import __version__
 from .methods import METHODS, dimensions, extension, parameters
-from .model import Comparison, Node, Session
+from .model import Comparison, Node, Session, Workspace, unique_path
 from .runtime import worker_command
 from .theme import ACCENT, BACKGROUND, MUTED, TEXT
 
@@ -169,25 +168,93 @@ class Window(QMainWindow):
         self.setWindowTitle(f"Cipherfall Pixel Forge {__version__}")
         self.resize(1440, 940)
         self.setAcceptDrops(True)
-        self.temp = tempfile.TemporaryDirectory(prefix="pixel-forge-")
-        self.session = Session()
+        self.workspace = Workspace()
+        self.workspaces = {}
+        self.file_items = {}
         self.queue = deque()
         self.process = None
         self.current = None
-        self.comparison = None
-        self.swapped = False
-        self.comparison_baseline = set()
         self.syncing = False
         self.tree_items = {}
-        self.round_results = []
-        self.round_input = None
-        self.failed = []
-        self.exported = set()
+        self.jobs_total = 0
+        self.jobs_done = 0
         self._build()
         app = QApplication.instance()
         if app.platformName() != "offscreen" and app.primaryScreen():
             bounds = app.primaryScreen().availableGeometry()
             self.resize(min(1440, bounds.width() - 40), min(940, bounds.height() - 60))
+
+    @property
+    def temp(self):
+        return self.workspace.temp
+
+    @temp.setter
+    def temp(self, value):
+        self.workspace.temp = value
+
+    @property
+    def session(self):
+        return self.workspace.session
+
+    @session.setter
+    def session(self, value):
+        self.workspace.session = value
+
+    @property
+    def comparison(self):
+        return self.workspace.comparison
+
+    @comparison.setter
+    def comparison(self, value):
+        self.workspace.comparison = value
+
+    @property
+    def swapped(self):
+        return self.workspace.swapped
+
+    @swapped.setter
+    def swapped(self, value):
+        self.workspace.swapped = value
+
+    @property
+    def comparison_baseline(self):
+        return self.workspace.comparison_baseline
+
+    @comparison_baseline.setter
+    def comparison_baseline(self, value):
+        self.workspace.comparison_baseline = value
+
+    @property
+    def round_results(self):
+        return self.workspace.round_results
+
+    @round_results.setter
+    def round_results(self, value):
+        self.workspace.round_results = value
+
+    @property
+    def round_input(self):
+        return self.workspace.round_input
+
+    @round_input.setter
+    def round_input(self, value):
+        self.workspace.round_input = value
+
+    @property
+    def failed(self):
+        return self.workspace.failed
+
+    @failed.setter
+    def failed(self, value):
+        self.workspace.failed = value
+
+    @property
+    def exported(self):
+        return self.workspace.exported
+
+    @exported.setter
+    def exported(self, value):
+        self.workspace.exported = value
 
     def _build(self):
         from .theme import VariantDelegate, apply, logo
@@ -210,7 +277,7 @@ class Window(QMainWindow):
                 widget.setProperty("tone", tone)
             return widget
 
-        open_action = QAction("Open image…", self)
+        open_action = QAction("Add images…", self)
         open_action.setShortcut(QKeySequence.StandardKey.Open)
         open_action.triggered.connect(self.open_dialog)
         self.menuBar().addMenu("File").addAction(open_action)
@@ -250,10 +317,27 @@ class Window(QMainWindow):
         self.setCentralWidget(splitter)
         left = QWidget()
         left.setObjectName("sidebar")
-        left.setMinimumWidth(190)
+        left.setMinimumWidth(220)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(16, 20, 12, 16)
         left_layout.setSpacing(10)
+        left_layout.addWidget(label("FILES", "eyebrow"))
+        self.files = QListWidget()
+        self.files.setObjectName("fileBrowser")
+        self.files.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.files.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.files.setIconSize(QSize(36, 36))
+        self.files.setMinimumHeight(90)
+        self.files.setMaximumHeight(220)
+        self.files.currentItemChanged.connect(self.select_file)
+        self.files.itemChanged.connect(self.update_batch_controls)
+        left_layout.addWidget(self.files, 1)
+        file_actions = QHBoxLayout()
+        self.remove_button = button("Remove", self.remove_file, "quiet")
+        self.clear_button = button("Clear", self.clear_files, "quiet")
+        file_actions.addWidget(self.remove_button)
+        file_actions.addWidget(self.clear_button)
+        left_layout.addLayout(file_actions)
         left_layout.addWidget(label("SESSION", "eyebrow"))
         left_layout.addWidget(label("History", "heading"))
         hint = label("Return to any earlier result", "muted")
@@ -290,7 +374,7 @@ class Window(QMainWindow):
         self.pair_split = QSplitter()
         self.pair_split.setChildrenCollapsible(False)
         self.views = [
-            ImageView("Drop your artwork here", "PNG, JPEG or SVG · or use Open image"),
+            ImageView("Drop your artwork here", "PNG, JPEG or SVG · or use Add images"),
             ImageView("Explore the possibilities", "Generate effects, then select a variant"),
         ]
         self.view_labels = []
@@ -446,6 +530,9 @@ class Window(QMainWindow):
 
         self.generate_button = button("Generate effects", self.generate, "primary")
         right_layout.addWidget(self.generate_button)
+        self.batch_button = button("Generate for selected files (0)", self.generate_batch)
+        self.batch_button.setEnabled(False)
+        right_layout.addWidget(self.batch_button)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.setValue(0)
@@ -457,6 +544,8 @@ class Window(QMainWindow):
         right_layout.addWidget(label("SELECTION", "eyebrow"))
         right_layout.addWidget(button("Start / resume A/B", self.start_comparison))
         right_layout.addWidget(button("Use selected as input", self.use_input))
+        self.choose_output_button = button("Choose as output", self.choose_output)
+        right_layout.addWidget(self.choose_output_button)
         shortlist_row = QHBoxLayout()
         shortlist_row.addWidget(button("Shortlist ★", self.toggle_shortlist, "quiet"))
         shortlist_row.addWidget(button("Copy recipe", self.copy_recipe, "quiet"))
@@ -474,6 +563,8 @@ class Window(QMainWindow):
         for title, callback in [
             ("Export PNG…", self.export_png),
             ("Export shortlist…", self.export_shortlist),
+            ("Save chosen outputs for selected files…", self.save_chosen_outputs),
+            ("Export shortlists for selected files…", self.export_batch_shortlists),
             ("Copy processing recipe", self.copy_recipe),
         ]:
             action = save_menu.addAction(title)
@@ -500,6 +591,7 @@ class Window(QMainWindow):
             action.triggered.connect(callback)
             self.addAction(action)
         self.change_background("Black")
+        self.update_batch_controls()
 
     def set_effects(self, checked):
         for checkbox in self.method_checks.values():
@@ -511,86 +603,237 @@ class Window(QMainWindow):
 
     def dropEvent(self, event):
         files = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
-        if len(files) != 1:
-            self.status.setText("Open one image at a time.")
-            return
-        self.load_image(files[0])
-        event.acceptProposedAction()
+        if files:
+            self.load_images(files)
+            event.acceptProposedAction()
 
     def open_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(
+        paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Open image",
+            "Add images",
             "",
             "Images (*.png *.jpg *.jpeg *.svg *.PNG *.JPG *.JPEG *.SVG)",
         )
-        if path:
-            self.load_image(path)
+        self.load_images(paths)
 
     def load_image(self, path):
-        source = Path(path)
-        if source.suffix.lower() not in (".png", ".jpg", ".jpeg", ".svg"):
-            self.status.setText("Supported inputs: PNG, JPEG, generated SVG.")
-            return
-        if (
-            self.session.nodes
-            and QMessageBox.question(
-                self,
-                "Replace session?",
-                "Opening another image discards this temporary history. Export any images you want to keep first.",
+        """Compatibility entry point: add one file without replacing other documents."""
+        self.load_images([path])
+
+    def load_images(self, paths):
+        added = []
+        errors = []
+        for path in paths:
+            source = Path(path)
+            if source.suffix.lower() not in (".png", ".jpg", ".jpeg", ".svg"):
+                errors.append(f"{source.name}: supported inputs are PNG, JPEG, generated SVG")
+                continue
+            workspace = Workspace(source=source.resolve())
+            folder = Path(workspace.temp.name) / "original"
+            folder.mkdir()
+            target = folder / source.name
+            try:
+                shutil.copyfile(source, target)
+            except OSError as exc:
+                workspace.temp.cleanup()
+                errors.append(f"{source.name}: {exc}")
+                continue
+            self.workspaces[workspace.id] = workspace
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, workspace.id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            self.file_items[workspace.id] = item
+            self.files.blockSignals(True)
+            self.files.addItem(item)
+            self.files.blockSignals(False)
+            self.update_file(workspace)
+            added.append(workspace)
+            self.enqueue(
+                dict(
+                    kind="inspect",
+                    source=str(target),
+                    preview=str(Path(workspace.temp.name) / "thumbnail.png"),
+                ),
+                dict(kind="import", workspace=workspace.id),
             )
-            != QMessageBox.StandardButton.Yes
-        ):
+        if added:
+            self.activate_workspace(added[0].id)
+        self.update_batch_controls()
+        if errors:
+            QMessageBox.information(self, "Files not added", "\n".join(errors))
+
+    def selected_workspaces(self):
+        return [
+            ws
+            for key, ws in self.workspaces.items()
+            if self.file_items[key].checkState() == Qt.CheckState.Checked
+        ]
+
+    def update_batch_controls(self, *args):
+        count = len(self.selected_workspaces())
+        self.batch_button.setText(f"Generate for selected files ({count})")
+        busy = bool(self.process or self.queue)
+        self.batch_button.setEnabled(bool(count) and not busy)
+        self.generate_button.setEnabled(bool(self.session.input) and not busy)
+        self.cancel_button.setEnabled(busy)
+        self.remove_button.setEnabled(
+            self.workspace.id in self.workspaces and not self.workspace_busy(self.workspace.id)
+        )
+        self.clear_button.setEnabled(bool(self.workspaces) and not busy)
+
+    def update_file(self, workspace):
+        from PySide6.QtGui import QIcon
+
+        item = self.file_items.get(workspace.id)
+        if item is None:
             return
-        self.cancel()
-        self.temp.cleanup()
-        self.temp = tempfile.TemporaryDirectory(prefix="pixel-forge-")
-        self.session = Session()
+        name = workspace.source.name
+        chosen = " · ✓" if workspace.chosen else ""
+        item.setText(f"{name}\n{workspace.status}{chosen}")
+        output = workspace.session.nodes.get(workspace.chosen)
+        item.setToolTip(
+            str(workspace.source)
+            + "\n"
+            + workspace.status
+            + ("\nChosen output: " + output.path.name if output else "")
+        )
+        if workspace.session.nodes:
+            node = next(iter(workspace.session.nodes.values()))
+            if node.preview:
+                item.setIcon(QIcon(str(node.preview)))
+
+    def select_file(self, current, previous):
+        if current:
+            self.activate_workspace(current.data(Qt.ItemDataRole.UserRole))
+
+    def activate_workspace(self, workspace_id):
+        workspace = self.workspaces.get(workspace_id)
+        if workspace is None or workspace is self.workspace:
+            return
+        self.workspace.view_state = [
+            (QTransform(v.transform()), v.mapToScene(v.viewport().rect().center()))
+            for v in self.views
+        ]
+        self.workspace.shortlist_only = self.shortlist_only.isChecked()
+        if self.workspace.source is None:
+            self.workspace.temp.cleanup()
+        self.workspace = workspace
+        self.files.blockSignals(True)
+        self.files.setCurrentItem(self.file_items[workspace_id])
+        self.files.blockSignals(False)
+        self.shortlist_only.blockSignals(True)
+        self.shortlist_only.setChecked(workspace.shortlist_only)
+        self.shortlist_only.blockSignals(False)
+        self.rebuild_workspace()
+        self.syncing = True
+        for view, (transform, center) in zip(self.views, workspace.view_state):
+            view.setTransform(transform)
+            view.centerOn(center)
+        self.syncing = False
+        self.status.setText(workspace.source.name + ": " + workspace.status)
+        self.update_batch_controls()
+
+    def rebuild_workspace(self):
+        self.tree.blockSignals(True)
         self.tree.clear()
         self.tree_items = {}
-        self.candidates.clear()
-        self.comparison = None
-        self.round_results = []
-        self.failed = []
-        self.exported = set()
-        for view in self.views:
-            view.scene().clear()
-        folder = Path(self.temp.name) / "original"
-        folder.mkdir()
-        target = folder / source.name
-        try:
-            shutil.copyfile(source, target)
-        except OSError as exc:
-            self.status.setText(str(exc))
+        for node in self.session.nodes.values():
+            self.add_tree_node(node)
+        self.tree.setCurrentItem(self.tree_items.get(self.session.selected))
+        self.tree.blockSignals(False)
+        self.update_input()
+        self.refresh_candidates()
+        self.choose_output_button.setText("Choose as output")
+        if self.comparison:
+            self.show_pair()
+        elif self.session.selected:
+            self.select_node(self.session.selected)
+            self.compare_label.setText("Inspect variants or start a guided A/B comparison.")
+        else:
+            for i, view in enumerate(self.views):
+                view.scene().clear()
+                view.viewport().update()
+                self.view_labels[i].setText("Current input" if i == 0 else "Selected variant")
+                self.view_meta[i].clear()
+            self.details.setText("Your image and processing details will appear here.")
+            self.compare_label.setText("Add images to begin.")
+
+    def workspace_busy(self, workspace_id):
+        contexts = [context for _, context in self.queue]
+        if self.current:
+            contexts.append(self.current[1])
+        return any(c["workspace"] == workspace_id for c in contexts)
+
+    def remove_file(self):
+        self.remove_workspaces([self.workspace.id])
+
+    def clear_files(self):
+        self.remove_workspaces(list(self.workspaces))
+
+    def remove_workspaces(self, ids):
+        items = [self.workspaces[key] for key in ids if key in self.workspaces]
+        if any(self.workspace_busy(ws.id) for ws in items):
+            self.status.setText(
+                "Finish or cancel pending work for these files before removing them."
+            )
             return
-        self.enqueue(
-            dict(
-                kind="inspect",
-                source=str(target),
-                preview=str(folder / "thumbnail.png"),
-            ),
-            dict(kind="import"),
-        )
+        if not items:
+            return
+        if any(len(ws.session.nodes) > 1 for ws in items):
+            if (
+                QMessageBox.question(
+                    self,
+                    "Discard generated work?",
+                    "Removing these files discards their temporary histories and choices. Save outputs first.",
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
+        active_removed = self.workspace in items
+        self.files.blockSignals(True)
+        for ws in items:
+            item = self.file_items.pop(ws.id)
+            self.files.takeItem(self.files.row(item))
+            del self.workspaces[ws.id]
+            ws.temp.cleanup()
+        self.files.blockSignals(False)
+        if active_removed:
+            self.workspace = Workspace()
+            if self.workspaces:
+                self.activate_workspace(next(iter(self.workspaces)))
+            else:
+                self.rebuild_workspace()
+        self.update_batch_controls()
 
     def enqueue(self, request, context):
+        context.setdefault("workspace", self.workspace.id)
+        if not self.process and not self.queue:
+            self.jobs_total = self.jobs_done = 0
+        self.jobs_total += 1
+        self.progress.setRange(0, self.jobs_total)
+        self.progress.setValue(self.jobs_done)
+        workspace = self.workspaces[context["workspace"]]
+        workspace.status = "Queued"
+        self.update_file(workspace)
         self.queue.append((request, context))
         self.generate_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
+        self.update_batch_controls()
         QTimer.singleShot(0, self.next_job)
 
     def next_job(self):
         if self.process:
             return
         if not self.queue:
-            self.generate_button.setEnabled(True)
-            self.cancel_button.setEnabled(False)
-            if self.round_input is not None:
-                self.session.rounds[self.round_input] = self.round_results.copy()
-            self.progress.setValue(self.progress.maximum())
+            self.update_batch_controls()
             return
         request, context = self.queue.popleft()
         self.current = (request, context)
-        self.status.setText("Processing: " + context.get("label", request["kind"]))
+        workspace = self.workspaces[context["workspace"]]
+        workspace.status = "Processing: " + context.get("label", request["kind"])
+        self.update_file(workspace)
+        self.status.setText(workspace.source.name + ": " + workspace.status)
         process = QProcess(self)
         self.process = process
         self.stdout = b""
@@ -627,6 +870,8 @@ class Window(QMainWindow):
     def finished(self, process, request, context, code):
         if self.process is not process:
             return
+        workspace = self.workspaces[context["workspace"]]
+        session = workspace.session
         self.read_process(process, False)
         self.read_process(process, True)
         try:
@@ -638,7 +883,7 @@ class Window(QMainWindow):
             if code or not result.get("ok"):
                 raise ValueError(result.get("error", "Worker failed"))
             if context["kind"] == "export":
-                self.status.setText("PNG exported: " + result["path"])
+                workspace.status = "PNG exported: " + result["path"]
             else:
                 node = Node(
                     Path(result["path"]),
@@ -649,32 +894,49 @@ class Window(QMainWindow):
                     params=context.get("params", {}),
                     preview=Path(result["preview"]),
                 )
-                self.add_node(node)
+                session.add(node)
                 if context["kind"] == "import":
-                    self.round_input = None
-                    self.session.input = node.id
-                    self.update_input()
-                    self.select_node(node.id)
+                    session.input = node.id
                 else:
-                    self.session.cache[context["cache"]] = node.id
-                    self.round_results.append(node.id)
-                self.status.setText("Ready: " + node.label)
+                    session.cache[context["cache"]] = node.id
+                    workspace.round_results.append(node.id)
+                    session.rounds[context["parent"]] = workspace.round_results.copy()
+                workspace.status = "Ready: " + node.label
+                if workspace is self.workspace:
+                    self.add_tree_node(node)
+                    if context["kind"] == "import":
+                        self.update_input()
+                        self.select_node(node.id)
         except Exception as exc:
             message = str(exc) or self.stderr.decode(errors="replace")[-800:]
-            self.status.setText(
-                "Failed: " + context.get("label", request["kind"]) + " — " + message
-            )
+            workspace.status = "Failed: " + context.get("label", request["kind"]) + " — " + message
             if context["kind"] == "convert":
-                self.failed.append((request, context))
+                workspace.failed.append((request, context))
         self.process = None
         self.current = None
         process.deleteLater()
-        self.progress.setValue(self.progress.value() + 1)
-        self.refresh_candidates()
+        self.jobs_done += 1
+        self.progress.setValue(self.jobs_done)
+        remaining = any(c["workspace"] == workspace.id for _, c in self.queue)
+        if not remaining:
+            if workspace.failed:
+                workspace.status = f"{len(workspace.failed)} effects failed · retry available"
+            elif context["kind"] == "convert":
+                workspace.status = f"Ready · {len(workspace.round_results)} variants"
+            elif context["kind"] == "import" and session.nodes:
+                workspace.status = "Ready"
+        self.update_file(workspace)
+        self.update_batch_controls()
+        self.status.setText(workspace.source.name + ": " + workspace.status)
+        if workspace is self.workspace:
+            self.refresh_candidates()
         QTimer.singleShot(0, self.next_job)
 
     def add_node(self, node):
         self.session.add(node)
+        self.add_tree_node(node)
+
+    def add_tree_node(self, node):
         parent = self.tree_items.get(node.parent)
         item = QTreeWidgetItem([node.label])
         item.setData(0, Qt.ItemDataRole.UserRole, node.id)
@@ -702,6 +964,7 @@ class Window(QMainWindow):
                 "Inspecting selection. Start A/B selection to compare the round."
             )
         self.session.selected = node_id
+        self.update_output_button()
         node = self.session.nodes[node_id]
         self.details.setText(
             f"{node.path.name}\n{node.size[0]} × {node.size[1]} · {node.path.suffix[1:].upper()} · {node.path.stat().st_size:,} bytes\n\n"
@@ -715,8 +978,8 @@ class Window(QMainWindow):
             self.view_labels[1].setText(node.label)
 
     def use_input(self):
-        if self.process or self.queue:
-            self.status.setText("Cancel or finish pending work first.")
+        if self.workspace_busy(self.workspace.id):
+            self.status.setText("Cancel or finish pending work for this file first.")
             return
         if self.session.selected:
             self.session.input = self.session.selected
@@ -752,15 +1015,39 @@ class Window(QMainWindow):
                 self.method_checks[method.id].setToolTip(str(exc))
 
     def generate(self):
-        if not self.session.input or self.process:
+        self.generate_workspaces([self.workspace])
+
+    def generate_batch(self):
+        self.generate_workspaces(self.selected_workspaces())
+
+    def generate_workspaces(self, workspaces):
+        if self.process or self.queue:
             return
-        self.comparison = None
-        self.round_input = self.session.input
-        self.round_results = []
-        self.failed = []
-        node = self.session.nodes[self.round_input]
-        self.progress.setRange(0, len([c for c in self.method_checks.values() if c.isChecked()]))
-        self.progress.setValue(0)
+        workspaces = [ws for ws in workspaces if ws.source is not None]
+        skipped = []
+        for workspace in workspaces:
+            if not workspace.session.input:
+                skipped.append(f"{workspace.source.name}: no usable input")
+                continue
+            skipped.extend(
+                f"{workspace.source.name}: {reason}" for reason in self.queue_effects(workspace)
+            )
+        self.refresh_candidates()
+        self.update_batch_controls()
+        if skipped:
+            QMessageBox.information(self, "Skipped effects", "\n".join(skipped))
+        if not self.queue:
+            self.progress.setRange(0, 1)
+            self.progress.setValue(1)
+            self.next_job()
+
+    def queue_effects(self, workspace):
+        session = workspace.session
+        workspace.comparison = None
+        workspace.round_input = session.input
+        workspace.round_results = []
+        workspace.failed = []
+        node = session.nodes[workspace.round_input]
         skipped = []
         for method in METHODS:
             if not self.method_checks[method.id].isChecked():
@@ -776,11 +1063,10 @@ class Window(QMainWindow):
                 if size[0] * size[1] > self.limit.value() * 1_000_000:
                     raise ValueError(f"{size[0]} × {size[1]} exceeds limit")
                 cache = Session.cache_key(node.path, method.id, params)
-                if cache in self.session.cache:
-                    self.round_results.append(self.session.cache[cache])
-                    self.progress.setValue(self.progress.value() + 1)
+                if cache in session.cache:
+                    workspace.round_results.append(session.cache[cache])
                     continue
-                folder = Path(self.temp.name) / uuid.uuid4().hex
+                folder = Path(workspace.temp.name) / uuid.uuid4().hex
                 folder.mkdir()
                 target = folder / (
                     node.path.stem + "." + method.token + extension(method.id, node.path)
@@ -795,6 +1081,7 @@ class Window(QMainWindow):
                 )
                 context = dict(
                     kind="convert",
+                    workspace=workspace.id,
                     method=method.id,
                     label=method.label,
                     parent=node.id,
@@ -804,12 +1091,13 @@ class Window(QMainWindow):
                 self.enqueue(request, context)
             except ValueError as exc:
                 skipped.append(method.label + ": " + str(exc))
-                self.progress.setValue(self.progress.value() + 1)
-        self.refresh_candidates()
-        if skipped:
-            QMessageBox.information(self, "Skipped effects", "\n".join(skipped))
-        if not self.queue:
-            self.next_job()
+        session.rounds[workspace.round_input] = workspace.round_results.copy()
+        if not self.workspace_busy(workspace.id):
+            workspace.status = (
+                "Ready · cached results" if workspace.round_results else "No effects queued"
+            )
+            self.update_file(workspace)
+        return skipped
 
     def refresh_candidates(self):
         from PySide6.QtGui import QIcon
@@ -832,8 +1120,8 @@ class Window(QMainWindow):
         self.candidates.blockSignals(False)
 
     def start_comparison(self):
-        if self.process or self.queue:
-            self.status.setText("Wait for generation, or cancel outstanding methods first.")
+        if self.workspace_busy(self.workspace.id):
+            self.status.setText("Wait for this file, or cancel outstanding methods first.")
             return
         if not self.session.input or not self.round_results:
             return
@@ -870,6 +1158,7 @@ class Window(QMainWindow):
             else "Favorite selected. Use as input, shortlist, or save it."
         )
         self.session.selected = self.comparison.champion
+        self.update_output_button()
         node = self.session.nodes[self.session.selected]
         self.details.setText(
             f"{node.path.name}\n{node.size[0]} × {node.size[1]} · "
@@ -943,6 +1232,69 @@ class Window(QMainWindow):
     def change_background(self, name):
         for view in self.views:
             view.background(name)
+
+    def update_output_button(self):
+        chosen = (
+            self.workspace.chosen == self.session.selected and self.workspace.chosen is not None
+        )
+        self.choose_output_button.setText("Chosen output ✓" if chosen else "Choose as output")
+
+    def choose_output(self):
+        if self.session.selected:
+            self.workspace.chosen = self.session.selected
+            self.update_output_button()
+            self.update_file(self.workspace)
+            self.status.setText(
+                "Output chosen: " + self.session.nodes[self.workspace.chosen].path.name
+            )
+
+    def save_chosen_outputs(self):
+        self.export_batch("chosen")
+
+    def export_batch_shortlists(self):
+        self.export_batch("shortlist")
+
+    def export_batch(self, mode):
+        workspaces = self.selected_workspaces()
+        if not workspaces:
+            self.status.setText("Check files in the Files browser first.")
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Export selected files")
+        if folder:
+            report = self.export_workspaces(workspaces, folder, mode)
+            QMessageBox.information(self, "Batch export", report)
+            self.status.setText(report)
+
+    def export_workspaces(self, workspaces, folder, mode):
+        saved = 0
+        messages = []
+        for workspace in workspaces:
+            ids = (
+                ([workspace.chosen] if workspace.chosen else [])
+                if mode == "chosen"
+                else [key for key in workspace.session.nodes if key in workspace.session.shortlist]
+            )
+            if not ids:
+                messages.append(f"{workspace.source.name}: no {mode} output")
+                continue
+            try:
+                destination = unique_path(Path(folder) / workspace.source.stem)
+                destination.mkdir()
+            except OSError as exc:
+                messages.append(f"{workspace.source.name}: {exc}")
+                continue
+            for node_id in ids:
+                node = workspace.session.nodes[node_id]
+                try:
+                    target = unique_path(destination / node.path.name)
+                    # Exclusive creation also prevents a concurrent export from replacing files.
+                    with target.open("xb") as output, node.path.open("rb") as source:
+                        shutil.copyfileobj(source, output)
+                    workspace.exported.add(node_id)
+                    saved += 1
+                except OSError as exc:
+                    messages.append(f"{workspace.source.name}: {exc}")
+        return f"Saved {saved} outputs." + ("\n" + "\n".join(messages) if messages else "")
 
     def save_image(self):
         node = self.session.nodes.get(self.session.selected)
@@ -1029,6 +1381,9 @@ class Window(QMainWindow):
             self.enqueue(request, context)
 
     def cancel(self):
+        affected = {c["workspace"] for _, c in self.queue}
+        if self.current:
+            affected.add(self.current[1]["workspace"])
         self.queue.clear()
         if self.process:
             process = self.process
@@ -1048,15 +1403,21 @@ class Window(QMainWindow):
             process.waitForFinished(3000)
             process.deleteLater()
         self.current = None
-        if self.round_input in self.session.nodes:
-            self.session.rounds[self.round_input] = self.round_results.copy()
-        self.generate_button.setEnabled(True)
-        self.cancel_button.setEnabled(False)
+        for key in affected:
+            workspace = self.workspaces[key]
+            if workspace.round_input in workspace.session.nodes:
+                workspace.session.rounds[workspace.round_input] = workspace.round_results.copy()
+            workspace.status = "Canceled · completed results kept"
+            self.update_file(workspace)
+        self.update_batch_controls()
         self.status.setText("Canceled. Completed results are still available.")
 
     def closeEvent(self, event):
         self.cancel()
-        self.temp.cleanup()
+        for workspace in self.workspaces.values():
+            workspace.temp.cleanup()
+        if self.workspace.id not in self.workspaces:
+            self.workspace.temp.cleanup()
         event.accept()
 
 
@@ -1070,8 +1431,8 @@ def main():
     app.setStyle("Fusion")
     window = Window()
     window.show()
-    if len(sys.argv) > 1 and Path(sys.argv[1]).is_file():
-        window.load_image(sys.argv[1])
+    if len(sys.argv) > 1:
+        window.load_images(sys.argv[1:])
     return app.exec()
 
 

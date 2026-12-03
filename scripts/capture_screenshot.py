@@ -27,9 +27,9 @@ def wait():
 
 
 try:
-    window.load_image(str(root / "examples/robot.png"))
+    window.load_images([str(root / "examples/robot.png"), str(root / "examples/scene.jpg")])
     wait()
-    window.generate()
+    window.generate_batch()
     wait()
     assert len(window.round_results) == 12, window.status.text()
     challenger = next(n for n in window.round_results if window.session.nodes[n].method == "xbrz")

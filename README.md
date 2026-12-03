@@ -2,9 +2,10 @@
 
 Native desktop pixel-art conversion and visual comparison, with chainable CLI tools.
 
-Pixel Forge runs locally. Drop an image, generate effects, compare A/B, choose a
-result as the next input, and repeat. Earlier branches remain available until you
-close the session. Export only the images you choose.
+Pixel Forge runs locally. Add one or several images, generate effects, compare A/B,
+choose a result as the next input, and repeat. Each file keeps its own history and
+choices. Process files individually or batch effects across checked files, then
+export your chosen outputs or shortlists.
 
 - [Download releases](https://github.com/cipherfall-tcg/pixel-forge/releases)
 - [GUI guide](docs/gui.md) · [CLI guide](docs/cli.md)

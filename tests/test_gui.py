@@ -201,3 +201,228 @@ class GuiTests(unittest.TestCase):
         wait_for_idle(w)
         self.assertEqual(len(w.round_results), 12, w.status.text())
         self.assertFalse(w.failed)
+
+    def add_second(self, name="second.jpg"):
+        source = Path(self.folder.name) / name
+        Image.new("RGB", (9, 7), (180, 80, 40)).save(source)
+        self.window.load_image(str(source))
+        wait_for_idle(self.window)
+        return self.window.workspace
+
+    def test_multi_picker_and_drop_preserve_documents_and_invalid_files(self):
+        from PySide6.QtCore import QMimeData, QPointF, QUrl
+        from PySide6.QtGui import QDropEvent
+        from PySide6.QtWidgets import QMessageBox
+
+        w = self.window
+        original = w.workspace
+        second = Path(self.folder.name) / "second.jpg"
+        Image.new("RGB", (9, 7)).save(second)
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=([str(second)], "")):
+            w.open_dialog()
+        wait_for_idle(w)
+        self.assertEqual(len(w.workspaces), 2)
+        self.assertEqual(len(original.session.nodes), 1)
+        svg = Path(self.folder.name) / "third.svg"
+        svg.write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="6">'
+            '<rect width="8" height="6" fill="red"/></svg>'
+        )
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(self.source)), QUrl.fromLocalFile(str(svg))])
+        event = QDropEvent(
+            QPointF(10, 10),
+            Qt.DropAction.CopyAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        w.dropEvent(event)
+        wait_for_idle(w)
+        self.assertEqual(len(w.workspaces), 4)
+        self.assertTrue(all(len(ws.session.nodes) == 1 for ws in w.workspaces.values()))
+        broken = Path(self.folder.name) / "broken.png"
+        broken.write_text("not an image")
+        with patch.object(QMessageBox, "information") as info:
+            w.load_images([str(broken), str(second), str(second.with_suffix(".txt"))])
+        wait_for_idle(w)
+        self.assertTrue(info.called)
+        failed = next(ws for ws in w.workspaces.values() if ws.source.name == "broken.png")
+        self.assertIn("Failed", failed.status)
+        self.assertFalse(failed.session.nodes)
+        self.assertEqual(len(w.workspaces), 6)
+        self.assertEqual(len(list(w.workspaces.values())[-1].session.nodes), 1)
+
+    def test_batch_uses_independent_current_inputs_and_captured_settings(self):
+        w = self.window
+        first = w.workspace
+        w.set_effects(False)
+        w.method_checks["hq2x"].setChecked(True)
+        w.generate()
+        wait_for_idle(w)
+        w.select_node(w.round_results[0])
+        w.use_input()
+        parent = first.session.input
+        second = self.add_second()
+        w.set_effects(False)
+        w.method_checks["nearest_neighbor"].setChecked(True)
+        w.factor.setValue(3)
+        w.generate_batch()
+        w.factor.setValue(8)  # Queued parameters must already be captured.
+        w.activate_workspace(first.id)
+        app.processEvents()
+        w.activate_workspace(second.id)
+        wait_for_idle(w)
+        for workspace, expected in [(first, (72, 60)), (second, (27, 21))]:
+            self.assertEqual(len(workspace.round_results), 1)
+            node = workspace.session.nodes[workspace.round_results[0]]
+            self.assertEqual(node.size, expected)
+            self.assertEqual(node.parent, workspace.session.input)
+            self.assertEqual(node.params["scale"], 3)
+        self.assertEqual(first.session.input, parent)
+        self.assertEqual(w.workspace.id, second.id)
+        self.assertEqual(w.progress.value(), w.progress.maximum())
+
+    def test_switch_restores_comparison_shortlist_filter_and_view(self):
+        w = self.window
+        first = w.workspace
+        w.set_effects(False)
+        for method in ("pixelpure", "hq2x", "smooth"):
+            w.method_checks[method].setChecked(True)
+        w.generate()
+        wait_for_idle(w)
+        w.start_comparison()
+        w.choose("b")
+        w.choose("tie")
+        w.swap()
+        w.choose_output()
+        champion = w.comparison.champion
+        remaining = w.comparison.queue.copy()
+        shortlist = w.session.shortlist.copy()
+        w.shortlist_only.setChecked(True)
+        w.views[1].native()
+        transform = w.views[1].transform()
+        second = self.add_second()
+        self.assertFalse(w.shortlist_only.isChecked())
+        self.assertIsNone(w.comparison)
+        w.activate_workspace(first.id)
+        self.assertEqual(w.comparison.champion, champion)
+        self.assertEqual(w.comparison.queue, remaining)
+        self.assertTrue(w.swapped)
+        self.assertEqual(w.session.shortlist, shortlist)
+        self.assertTrue(w.shortlist_only.isChecked())
+        self.assertEqual(w.views[1].transform(), transform)
+        self.assertEqual(w.workspace.chosen, champion)
+        w.undo()
+        self.assertNotEqual(w.session.shortlist, shortlist)
+        w.activate_workspace(second.id)
+        self.assertFalse(w.session.shortlist)
+
+    def test_add_while_running_cancel_and_removal_guard(self):
+        from PySide6.QtWidgets import QMessageBox
+
+        w = self.window
+        first = w.workspace
+        w.set_effects(False)
+        w.method_checks["hq2x"].setChecked(True)
+        w.generate()
+        app.processEvents()
+        w.remove_file()
+        self.assertIn(first.id, w.workspaces)
+        self.assertFalse(w.remove_button.isEnabled())
+        second_path = Path(self.folder.name) / "added.jpg"
+        Image.new("RGB", (8, 6)).save(second_path)
+        w.load_image(str(second_path))
+        wait_for_idle(w)
+        second = w.workspace
+        self.assertEqual(len(first.round_results), 1)
+        self.assertEqual(len(second.session.nodes), 1)
+        w.generate_batch()
+        w.cancel()
+        wait_for_idle(w)
+        self.assertFalse(w.queue)
+        self.assertEqual(len(first.round_results), 1)  # Cached result retained.
+        self.assertEqual(first.session.rounds[first.round_input], first.round_results)
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+            w.remove_workspaces([first.id])
+        self.assertIn(first.id, w.workspaces)
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            w.clear_files()
+        self.assertFalse(w.workspaces)
+        self.assertFalse(w.session.nodes)
+        self.assertFalse(w.generate_button.isEnabled())
+        w.load_image(str(self.source))
+        wait_for_idle(w)
+        self.assertEqual(len(w.workspaces), 1)
+
+    def test_failure_and_retry_are_owned_by_file(self):
+        w = self.window
+        first = w.workspace
+        second = self.add_second()
+        node = first.session.nodes[first.session.input]
+        request = dict(
+            kind="convert",
+            method="bad-method",
+            source=str(node.path),
+            target=str(Path(first.temp.name) / "retry.svg"),
+            params={},
+            preview=str(Path(first.temp.name) / "retry.png"),
+        )
+        context = dict(
+            kind="convert",
+            workspace=first.id,
+            label="Retry",
+            method="pixelpure",
+            parent=node.id,
+            params={},
+            cache="owned-retry",
+        )
+        w.enqueue(request, context)
+        w.set_effects(False)
+        wait_for_idle(w)
+        self.assertEqual(len(first.failed), 1)
+        self.assertFalse(second.failed)
+        w.activate_workspace(first.id)
+        request["method"] = "pixelpure"
+        w.retry()
+        w.activate_workspace(second.id)
+        wait_for_idle(w)
+        self.assertFalse(first.failed)
+        self.assertIn("owned-retry", first.session.cache)
+        self.assertNotIn("owned-retry", second.session.cache)
+
+    def test_bulk_exports_require_explicit_choices_and_never_overwrite(self):
+        w = self.window
+        first = w.workspace
+        w.choose_output()
+        first.session.shortlist.add(first.chosen)
+        second = self.add_second("test.jpg")
+        folder = Path(self.folder.name) / "exports"
+        folder.mkdir()
+        report = w.export_workspaces([first, second], folder, "chosen")
+        self.assertIn("Saved 1", report)
+        self.assertIn("test.jpg: no chosen", report)
+        w.choose_output()
+        second.session.shortlist.add(second.chosen)
+        for mode in ("chosen", "shortlist"):
+            self.assertIn("Saved 2", w.export_workspaces([first, second], folder, mode))
+        outputs = [p for p in folder.rglob("*") if p.is_file()]
+        self.assertEqual(len(outputs), 5)
+        self.assertEqual(len(list(folder.iterdir())), 5)
+        self.assertEqual((folder / "test" / "test.png").read_bytes(), self.source.read_bytes())
+        w.file_items[first.id].setCheckState(Qt.CheckState.Unchecked)
+        self.assertEqual(w.selected_workspaces(), [second])
+        self.assertIn("(1)", w.batch_button.text())
+        w.select_node(w.session.input)
+        self.assertEqual(w.workspace.chosen, second.chosen)
+
+    def test_import_thumbnail_named_source_is_preserved(self):
+        source = Path(self.folder.name) / "thumbnail.png"
+        Image.new("RGBA", (13, 11), (10, 20, 30, 140)).save(source)
+        self.window.load_image(str(source))
+        wait_for_idle(self.window)
+        node = self.window.session.nodes[self.window.session.input]
+        self.assertNotEqual(node.path, node.preview)
+        self.assertEqual(node.path.read_bytes(), source.read_bytes())
+        with Image.open(node.path) as image:
+            self.assertEqual(image.size, (13, 11))

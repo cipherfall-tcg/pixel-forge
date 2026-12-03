@@ -74,6 +74,32 @@ def main():
             window.select_node(root)
             window.use_input()
             assert all(key in window.session.nodes for key in first)
+            # Exercise independent workspaces and batch routing in every frozen package.
+            first_workspace = window.workspace
+            second_source = folder / "second.jpg"
+            image.convert("RGB").save(second_source)
+            window.load_image(str(second_source))
+            wait()
+            second_workspace = window.workspace
+            assert len(window.workspaces) == 2
+            window.generate_batch()
+            window.activate_workspace(first_workspace.id)
+            wait()
+            assert len(first_workspace.round_results) == 2
+            assert len(second_workspace.round_results) == 2
+            assert all(
+                n.parent == second_workspace.session.input
+                for n in second_workspace.session.nodes.values()
+                if n.parent
+            )
+            window.choose_output()
+            window.activate_workspace(second_workspace.id)
+            window.choose_output()
+            exports = folder / "batch-exports"
+            exports.mkdir()
+            report = window.export_workspaces(list(window.workspaces.values()), exports, "chosen")
+            assert report == "Saved 2 outputs.", report
+            window.activate_workspace(first_workspace.id)
             screenshot = os.environ.get("PIXEL_FORGE_SCREENSHOT")
             if screenshot:
                 app.processEvents()
@@ -82,6 +108,8 @@ def main():
                 ok=True,
                 methods=12,
                 branching=True,
+                multi_file=True,
+                batch_export=True,
                 export=True,
                 frozen=bool(getattr(sys, "frozen", False)),
             )

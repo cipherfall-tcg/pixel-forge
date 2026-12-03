@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import tempfile
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -97,3 +98,37 @@ class Comparison:
     def undo(self):
         if self.history:
             self.champion, self.queue, self.shortlist = self.history.pop()
+
+
+@dataclass
+class Workspace:
+    """One independent temporary document; jobs carry its stable identifier."""
+
+    source: Path | None = None
+    id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    session: Session = field(default_factory=Session)
+    temp: tempfile.TemporaryDirectory = field(
+        default_factory=lambda: tempfile.TemporaryDirectory(prefix="pixel-forge-")
+    )
+    comparison: Comparison | None = None
+    swapped: bool = False
+    comparison_baseline: set = field(default_factory=set)
+    round_results: list = field(default_factory=list)
+    round_input: str | None = None
+    failed: list = field(default_factory=list)
+    exported: set = field(default_factory=set)
+    chosen: str | None = None
+    status: str = "Import queued"
+    view_state: list = field(default_factory=list)
+    shortlist_only: bool = False
+
+
+def unique_path(path):
+    """Choose a destination without replacing any existing file or directory."""
+    path = Path(path)
+    candidate = path
+    number = 2
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem}.{number}{path.suffix}")
+        number += 1
+    return candidate
