@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4-rc.2
+
+- Added pinned Apple Developer ID intermediate certificates for clean runners and
+  non-sensitive identity diagnostics. rc.1 was not published because signing failed.
+
 ## 0.1.4-rc.1
 
 - Fixed Finder launching the command-line executable instead of the GUI. Explicitly
