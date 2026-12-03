@@ -212,6 +212,11 @@ class MacSigningTests(unittest.TestCase):
             with patch.dict(os.environ, {"PIXEL_FORGE_TEAM_ID": "WRONG12345"}):
                 with self.assertRaisesRegex(RuntimeError, "expected team"):
                     signing.verify_app(self.app)
+            details = details.replace(
+                "flags=0x10000(runtime)", "Executable=/runtime/app\nflags=0x0(none)"
+            )
+            with self.assertRaisesRegex(RuntimeError, "hardened-runtime"):
+                signing.verify_app(self.app)
 
     def test_publisher_requires_both_architectures_and_exact_archive_hashes(self):
         packages = []

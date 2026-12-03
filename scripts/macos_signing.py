@@ -256,7 +256,7 @@ def verify_app(app, *, notarized=True):
         not actual
         or "Authority=Developer ID Application:" not in details
         or (team and actual[1] != team)
-        or "runtime" not in details
+        or not re.search(r"\bflags=0x[0-9a-fA-F]+\([^\n)]*\bruntime\b", details)
     ):
         raise RuntimeError(
             "App must have a hardened-runtime Developer ID signature from the expected team"
