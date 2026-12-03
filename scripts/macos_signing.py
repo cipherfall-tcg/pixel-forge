@@ -38,10 +38,12 @@ MACHO_MAGIC = {
 }
 
 
-def command(args, *, sensitive=False, check=True, timeout=120):
+def command(args, *, sensitive=False, check=True, timeout=120, input_text=None):
     """Never print credential-bearing commands or their output on failure."""
     try:
-        result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(
+            args, capture_output=True, text=True, timeout=timeout, input=input_text
+        )
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{args[0]} operation timed out (command details redacted)") from None
     if check and result.returncode:
@@ -82,6 +84,75 @@ def identity_diagnostics(keychain, team):
     )
 
 
+def inspect_import(cert, keychain, team, imported):
+    """Public counts and booleans only; never emit certificate names or key data."""
+    info = command(
+        [
+            "openssl",
+            "pkcs12",
+            "-in",
+            str(cert),
+            "-info",
+            "-noout",
+            "-passin",
+            "env:MACOS_CERTIFICATE_PASSWORD",
+        ],
+        sensitive=True,
+        check=False,
+    )
+    text = info.stdout + info.stderr
+    result = {
+        "pkcs12_inspect_ok": info.returncode == 0,
+        "certificate_bags": len(re.findall(r"Certificate bag", text, re.I))
+        if not info.returncode
+        else None,
+        "private_key_bags": len(re.findall(r"Shrouded\s+Keybag|Key\s+bag", text, re.I))
+        if not info.returncode
+        else None,
+        "imported_identities": re.findall(
+            r"(\d+) identit(?:y|ies) imported", imported.stdout + imported.stderr
+        ),
+        "developer_id_application_certificates": 0,
+        "developer_id_matching_team": 0,
+        "other_certificate_types": {},
+    }
+    certs = command(["security", "find-certificate", "-a", "-p", str(keychain)])
+    for pem in re.findall(
+        r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+        certs.stdout + certs.stderr,
+        re.S,
+    ):
+        subject = command(
+            ["openssl", "x509", "-noout", "-subject"], input_text=pem, sensitive=True
+        ).stdout
+        if "Developer ID Application:" in subject:
+            result["developer_id_application_certificates"] += 1
+            result["developer_id_matching_team"] += int("(" + team + ")" in subject)
+        else:
+            family = next(
+                (
+                    name
+                    for name in (
+                        "Developer ID Installer",
+                        "Apple Distribution",
+                        "Apple Development",
+                        "Mac Developer",
+                        "3rd Party Mac Developer",
+                    )
+                    if name + ":" in subject
+                ),
+                "other",
+            )
+            result["other_certificate_types"][family] = (
+                result["other_certificate_types"].get(family, 0) + 1
+            )
+    destination = ROOT / "dist/signing-preflight.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(result, indent=2) + "\n")
+    print("Signing preflight: " + json.dumps(result, sort_keys=True), flush=True)
+    return result
+
+
 def credential_folder():
     return Path(os.environ["RUNNER_TEMP"]) / "pixel-forge-signing"
 
@@ -107,7 +178,7 @@ def prepare():
     command(["security", "create-keychain", "-p", password, str(keychain)], sensitive=True)
     command(["security", "set-keychain-settings", "-lut", "21600", str(keychain)])
     command(["security", "unlock-keychain", "-p", password, str(keychain)], sensitive=True)
-    command(
+    imported = command(
         [
             "security",
             "import",
@@ -141,6 +212,7 @@ def prepare():
     team = os.environ["APPLE_TEAM_ID"]
     if not re.fullmatch(r"[A-Z0-9]{10}", team):
         raise RuntimeError("APPLE_TEAM_ID must be the ten-character Apple team identifier")
+    inspect_import(cert, keychain, team, imported)
     matches = re.findall(
         r'([A-Fa-f0-9]{40}) "Developer ID Application: [^"\n]+ \(' + re.escape(team) + r'\)"',
         identities.stdout,

@@ -89,6 +89,12 @@ access policy explicitly includes Pixel Forge.
 
 ## 4. Build and verify a new release
 
+Before building packages, you can run **Actions → Check Mac signing credentials →
+Run workflow** on main. This checks the certificate/key pair and notarization
+login without publishing a release. Its diagnostic artifact contains certificate
+and private-key bag counts, certificate-type counts, and Team ID match booleans;
+it does not contain private keys, subject names, passwords, or the Team ID value.
+
 After configuration, follow [the release procedure](development.md#publish-a-release)
 with a new version (for example `0.1.4`). Do not move the existing v0.1.3 tag.
 

@@ -98,5 +98,6 @@ jobs:
             dist/bundle-check.json
             dist/macos-notarization.json
             dist/notary-log.json
+            dist/signing-preflight.json
           if-no-files-found: warn
           retention-days: 2

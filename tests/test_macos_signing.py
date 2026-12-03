@@ -72,6 +72,7 @@ class MacSigningTests(unittest.TestCase):
             patch.dict(os.environ, env),
             patch.object(signing, "command", side_effect=command),
             patch.object(signing, "install_intermediates"),
+            patch.object(signing, "inspect_import"),
         ):
             signing.prepare()
             folder = signing.credential_folder()
@@ -114,6 +115,40 @@ class MacSigningTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
                 signing.install_intermediates(self.folder, self.folder / "keychain")
             run.assert_not_called()
+
+    def test_import_diagnostics_report_counts_without_subjects_or_key_values(self):
+        pem = "-----BEGIN CERTIFICATE-----public-----END CERTIFICATE-----"
+
+        def command(args, **kwargs):
+            if args[:2] == ["openssl", "pkcs12"]:
+                return subprocess.CompletedProcess(
+                    args, 0, "", "Certificate bag\nShrouded Keybag\n"
+                )
+            if args[0] == "security":
+                return subprocess.CompletedProcess(args, 0, pem, "")
+            return subprocess.CompletedProcess(
+                args, 0, "subject=CN=Developer ID Application: Private Person (ABCDE12345)", ""
+            )
+
+        with (
+            patch.object(signing, "command", side_effect=command),
+            patch.object(signing, "ROOT", self.folder),
+            patch("builtins.print") as output,
+        ):
+            record = signing.inspect_import(
+                self.folder / "cert.p12",
+                self.folder / "keychain",
+                "ABCDE12345",
+                subprocess.CompletedProcess([], 0, "1 identity imported.", ""),
+            )
+        self.assertEqual(record["certificate_bags"], 1)
+        self.assertEqual(record["private_key_bags"], 1)
+        self.assertEqual(record["developer_id_matching_team"], 1)
+        self.assertNotIn("Private Person", str(output.call_args))
+        self.assertNotIn("ABCDE12345", str(output.call_args))
+        self.assertNotIn(
+            "Private Person", (self.folder / "dist/signing-preflight.json").read_text()
+        )
 
     def test_credential_errors_and_timeouts_never_expose_arguments(self):
         args = ["security", "import", "-P", "private-password"]
