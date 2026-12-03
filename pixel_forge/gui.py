@@ -146,7 +146,7 @@ class ImageView(QGraphicsView):
             "✓" if self.empty_title == "Complete!" else "◇",
         )
         font = QFont(self.font())
-        font.setPointSize(12)
+        font.setPointSize(13)
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
         painter.setPen(QColor(TEXT))
@@ -155,7 +155,7 @@ class ImageView(QGraphicsView):
             Qt.AlignmentFlag.AlignCenter,
             self.empty_title,
         )
-        font.setPointSize(9)
+        font.setPointSize(10)
         font.setWeight(QFont.Weight.Normal)
         painter.setFont(font)
         painter.setPen(QColor(MUTED))
@@ -356,7 +356,7 @@ class Window(QMainWindow):
         self.setCentralWidget(splitter)
         left = QWidget()
         left.setObjectName("sidebar")
-        left.setMinimumWidth(220)
+        left.setMinimumWidth(240)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(16, 20, 12, 16)
         left_layout.setSpacing(10)

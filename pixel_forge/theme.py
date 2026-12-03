@@ -32,23 +32,23 @@ QToolBar QToolButton:hover { background: #253246; color: #ffffff; }
 QToolBar QToolButton#openImageButton { color: #00e5ff; border: 1px solid #146577; }
 QWidget#sidebar, QWidget#processPanel { background: #0b1220; }
 QLabel { background: transparent; }
-QLabel[role="eyebrow"] { color: #9cb6d4; font-size: 9px; font-weight: 700; letter-spacing: 2px; }
-QLabel[role="heading"] { color: #d8eeff; font-size: 21px; font-weight: 650; }
-QLabel[role="section"] { color: #d8eeff; font-size: 14px; font-weight: 650; }
-QLabel[role="muted"] { color: #9cb6d4; font-size: 11px; }
-QLabel#brand { color: #00e5ff; font-size: 14px; font-weight: 750; letter-spacing: 2px; padding-right: 10px; }
+QLabel[role="eyebrow"] { color: #9cb6d4; font-size: 9pt; font-weight: 700; letter-spacing: 2px; }
+QLabel[role="heading"] { color: #d8eeff; font-size: 18pt; font-weight: 650; }
+QLabel[role="section"] { color: #d8eeff; font-size: 12pt; font-weight: 650; }
+QLabel[role="muted"] { color: #9cb6d4; font-size: 10pt; }
+QLabel#brand { color: #00e5ff; font-size: 12pt; font-weight: 750; letter-spacing: 2px; padding-right: 10px; }
 QLabel#inputName { color: #9cb6d4; padding: 3px 0px; }
 QLabel#versionCount { color: #00e5ff; background: #0b3546; border-radius: 9px; padding: 3px 8px; }
 QLabel#inspector { color: #9cb6d4; background: #080e19; border: 1px solid #293649;
-                    border-radius: 8px; padding: 12px; font-size: 11px; }
-QLabel#status { color: #9cb6d4; font-size: 11px; padding: 9px 2px; }
+                    border-radius: 8px; padding: 12px; font-size: 10pt; }
+QLabel#status { color: #9cb6d4; font-size: 10pt; padding: 9px 2px; }
 QWidget#previewCard { background: #0b1220; border: 1px solid #2d3b4e; border-radius: 11px; }
 QLabel#badgeA { color: #00e5ff; background: #0b3546; border-radius: 6px; padding: 4px 8px; font-weight: 700; }
 QLabel#badgeB { color: #ed9dff; background: #30143f; border-radius: 6px; padding: 4px 8px; font-weight: 700; }
-QLabel[role="paneTitle"] { color: #d8eeff; font-weight: 600; font-size: 12px; }
-QLabel[role="paneMeta"] { color: #9cb6d4; font-size: 10px; }
+QLabel[role="paneTitle"] { color: #d8eeff; font-weight: 600; font-size: 11pt; }
+QLabel[role="paneMeta"] { color: #9cb6d4; font-size: 10pt; }
 QGraphicsView { border: none; background: #080b12; }
-QTreeWidget { background: transparent; border: none; outline: none; font-size: 12px; }
+QTreeWidget { background: transparent; border: none; outline: none; font-size: 11pt; }
 QTreeWidget::item { padding: 6px 4px; margin: 1px 0px; border-radius: 5px; }
 QTreeWidget::item:hover { background: #223044; }
 QTreeWidget::item:selected { background: #0b3546; color: #8df8ff; }
@@ -59,7 +59,7 @@ QGroupBox { background: #101c2d; border: 1px solid #2c3a4e; border-radius: 8px;
             margin-top: 15px; padding: 14px 10px 10px 10px; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
                   left: 12px; color: #9fb1c9; padding: 0px 5px; font-weight: 600; }
-QPushButton, QToolButton { font-size: 14pt; background: #263347; border: 1px solid #36465e;
+QPushButton, QToolButton { font-size: 12pt; background: #263347; border: 1px solid #36465e;
     border-radius: 6px; padding: 8px 11px; color: #d8eeff; font-weight: 550; }
 QPushButton:hover, QToolButton:hover { background: #31425a; border-color: #536984; }
 QPushButton:pressed, QToolButton:pressed { background: #1c293a; }
@@ -78,7 +78,7 @@ QPushButton[tone="quiet"]:hover, QToolButton[tone="quiet"]:hover { background: #
 QPushButton[tone="quiet"]:disabled { color: #47576e; }
 QToolButton#saveButton::menu-button { border-left: 1px solid #087d95; width: 25px; }
 QToolButton#saveButton { padding-right: 30px; }
-QCheckBox { font-size: 14pt; spacing: 8px; color: #b7d6ef; padding: 3px 0px; }
+QCheckBox { font-size: 12pt; spacing: 8px; color: #b7d6ef; padding: 3px 0px; }
 QCheckBox::indicator { width: 20px; height: 20px; border: 1px solid #4a5e78;
                       border-radius: 4px; background: #080e19; }
 QCheckBox::indicator:checked { background: #00e5ff; border: 1px solid #8df8ff; image: url("CHECK_IMAGE"); }
@@ -121,7 +121,7 @@ def apply(window):
         ),
         app.font().family(),
     )
-    app.setFont(QFont(family, 10))
+    app.setFont(QFont(family, 11))
     palette = QPalette()
     for role, color in [
         (QPalette.ColorRole.Window, PANEL),
@@ -168,7 +168,7 @@ class VariantDelegate(QStyledItemDelegate):
             icon.paint(painter, bounds.toRect(), Qt.AlignmentFlag.AlignCenter)
         lines = (index.data(Qt.ItemDataRole.DisplayRole) or "").split("\n")
         font = QFont(option.font)
-        font.setPointSizeF(9)
+        font.setPointSizeF(10)
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
         painter.setPen(QColor(GOLD if lines[0].startswith("★") else TEXT))
@@ -180,7 +180,7 @@ class VariantDelegate(QStyledItemDelegate):
             Qt.AlignmentFlag.AlignLeft,
             label,
         )
-        font.setPointSizeF(8)
+        font.setPointSizeF(9)
         font.setWeight(QFont.Weight.Normal)
         painter.setFont(font)
         painter.setPen(QColor(MUTED))

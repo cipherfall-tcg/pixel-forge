@@ -47,7 +47,6 @@ class ReviewTests(unittest.TestCase):
         self.assertFalse(w.acceptDrops())
         self.assertTrue(w.drop_zone.acceptDrops())
         self.assertNotIn("drop", w.views[0].empty_hint.lower())
-        self.assertGreaterEqual(w.prefer_buttons[0].font().pointSizeF(), 14)
         self.assertFalse(w.windowIcon().isNull())
         with patch.object(w, "open_dialog"):
             self.effects("pixelpure")

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Added explicit checkbox checkmarks, 14-point button text, centered Prefer buttons,
+- Added explicit checkbox checkmarks, balanced 12-point buttons and 11-point body text,
+  centered Prefer buttons,
   a dedicated Files drop zone, and clickable effect-chain breadcrumbs.
 - Made A/B reviews start automatically, prioritize/generate the next challenger,
   verify the final winner against earlier rivals, and end with a completion pane.
