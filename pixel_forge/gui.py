@@ -66,7 +66,7 @@ class ImageView(QGraphicsView):
     moved = Signal(object)
     loaded = Signal(object)
 
-    def __init__(self, empty_title="Drop an image", empty_hint="PNG, JPEG or SVG"):
+    def __init__(self, empty_title="Artwork preview", empty_hint="Add images in the Files panel"):
         super().__init__()
         self.empty_title = empty_title
         self.empty_hint = empty_hint
@@ -411,7 +411,7 @@ class Window(QMainWindow):
         title_row.addWidget(label("Compare & refine", "heading"))
         title_row.addStretch()
         middle_layout.addLayout(title_row)
-        self.input_label = label("Drop an image to begin", name="inputName")
+        self.input_label = label("Add images in the Files panel to begin", name="inputName")
         self.input_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         middle_layout.addWidget(self.input_label)
         self.breadcrumb_widget = QWidget()
@@ -485,7 +485,7 @@ class Window(QMainWindow):
                 item.setToolTip("Undo comparison · Ctrl+Z")
             controls.addWidget(item)
         middle_layout.addLayout(controls)
-        self.compare_label = label("Inspect variants or start a guided A/B comparison.", "muted")
+        self.compare_label = label("Generate effects, then choose Prefer A or Prefer B.", "muted")
         middle_layout.addWidget(self.compare_label)
         variants_header = QHBoxLayout()
         variants_header.addWidget(label("Variants", "section"))
@@ -813,7 +813,7 @@ class Window(QMainWindow):
             self.show_pair()
         elif self.session.selected:
             self.select_node(self.session.selected)
-            self.compare_label.setText("Inspect variants or start a guided A/B comparison.")
+            self.compare_label.setText("Generate effects, then choose Prefer A or Prefer B.")
         else:
             for i, view in enumerate(self.views):
                 view.scene().clear()
@@ -1036,7 +1036,7 @@ class Window(QMainWindow):
         if self.comparison:
             self.comparison = None
             self.compare_label.setText(
-                "Inspecting selection. Start A/B selection to compare the round."
+                "Inspecting selection. Choose Prefer A or Prefer B to review this pair."
             )
         self.session.selected = node_id
         self.update_output_button()
