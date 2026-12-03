@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,37 @@ def command(args, *, sensitive=False, check=True, timeout=120):
             raise RuntimeError(f"{args[0]} credential operation failed (details redacted)")
         raise RuntimeError(f"{args[0]} failed: {result.stdout}\n{result.stderr}")
     return result
+
+
+INTERMEDIATE_CERTIFICATES = (
+    ("DeveloperIDCA.cer", "7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f"),
+    ("DeveloperIDG2CA.cer", "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a"),
+)
+
+
+def install_intermediates(folder, keychain):
+    """Supply Apple's public issuer certificates without overriding root trust."""
+    for name, expected in INTERMEDIATE_CERTIFICATES:
+        with urllib.request.urlopen(
+            "https://www.apple.com/certificateauthority/" + name, timeout=30
+        ) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise RuntimeError("Apple intermediate certificate checksum mismatch: " + name)
+        target = folder / name
+        target.write_bytes(data)
+        command(["security", "add-certificates", "-k", str(keychain), str(target)])
+
+
+def identity_diagnostics(keychain, team):
+    """Report counts only, never certificate subject names or secret values."""
+    all_result = command(["security", "find-identity", "-p", "codesigning", str(keychain)])
+    names = re.findall(r'[A-Fa-f0-9]{40} "([^"\n]+)"', all_result.stdout)
+    developer_ids = [name for name in names if name.startswith("Developer ID Application:")]
+    return (
+        f"imported identities={len(names)}, Developer ID Application identities={len(developer_ids)}, "
+        f"matching Team ID={sum(name.endswith('(' + team + ')') for name in developer_ids)}"
+    )
 
 
 def credential_folder():
@@ -115,7 +147,8 @@ def prepare():
     )
     if len(matches) != 1:
         raise RuntimeError(
-            "Import exactly one valid Developer ID Application identity for APPLE_TEAM_ID"
+            "Import exactly one valid Developer ID Application identity for APPLE_TEAM_ID; "
+            + identity_diagnostics(keychain, team)
         )
     profile = "pixel-forge-notary"
     command(
