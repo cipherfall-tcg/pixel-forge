@@ -179,6 +179,22 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(w.queue)
         self.assertFalse(w.round_results)
 
+    def test_comparison_resumes_after_inspecting_another_result(self):
+        w = self.window
+        for method, checkbox in w.method_checks.items():
+            checkbox.setChecked(method in ("pixelpure", "hq2x", "smooth"))
+        w.generate()
+        wait_for_idle(w)
+        w.start_comparison()
+        w.choose("b")
+        favorite = w.comparison.champion
+        remaining = w.comparison.queue.copy()
+        w.select_node(w.session.input)
+        self.assertIsNone(w.comparison)
+        w.start_comparison()
+        self.assertEqual(w.comparison.champion, favorite)
+        self.assertEqual(w.comparison.queue, remaining)
+
     def test_full_method_round(self):
         w = self.window
         w.generate()

@@ -25,6 +25,8 @@ class Session:
     def __init__(self):
         self.nodes = {}
         self.rounds = {}
+        self.comparisons = {}
+        self.comparison_baselines = {}
         self.cache = {}
         self.shortlist = set()
         self.selected = None

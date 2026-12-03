@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QSplitter,
     QTreeWidget,
@@ -140,6 +141,10 @@ class Window(QMainWindow):
         self.failed = []
         self.exported = set()
         self._build()
+        app = QApplication.instance()
+        if app.platformName() != "offscreen" and app.primaryScreen():
+            bounds = app.primaryScreen().availableGeometry()
+            self.resize(min(1440, bounds.width() - 40), min(940, bounds.height() - 60))
 
     def _build(self):
         open_action = QAction("Open image…", self)
@@ -260,7 +265,7 @@ class Window(QMainWindow):
         self.progress = QProgressBar()
         right_layout.addWidget(self.progress)
         for title, callback in [
-            ("Start A/B selection", self.start_comparison),
+            ("Start / resume A/B", self.start_comparison),
             ("Use selected as input", self.use_input),
             ("Toggle shortlist ★", self.toggle_shortlist),
             ("Save image…", self.save_image),
@@ -277,7 +282,10 @@ class Window(QMainWindow):
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         right_layout.addWidget(self.status)
         right_layout.addStretch()
-        splitter.addWidget(right)
+        right_scroll = QScrollArea()
+        right_scroll.setWidgetResizable(True)
+        right_scroll.setWidget(right)
+        splitter.addWidget(right_scroll)
         splitter.setSizes([250, 880, 310])
         for key, callback in [
             ("A", lambda: self.choose("a")),
@@ -417,6 +425,10 @@ class Window(QMainWindow):
         self.read_process(process, False)
         self.read_process(process, True)
         try:
+            if not self.stdout.strip():
+                raise RuntimeError(
+                    self.stderr.decode(errors="replace")[-1200:] or "Worker exited without a result"
+                )
             result = json.loads(self.stdout.decode().strip().splitlines()[-1])
             if code or not result.get("ok"):
                 raise ValueError(result.get("error", "Worker failed"))
@@ -619,8 +631,13 @@ class Window(QMainWindow):
             return
         if not self.session.input or not self.round_results:
             return
-        self.comparison = Comparison(self.session.input, list(dict.fromkeys(self.round_results)))
-        self.comparison_baseline = self.session.shortlist.copy()
+        key = (self.session.input, tuple(dict.fromkeys(self.round_results)))
+        if key not in self.session.comparisons:
+            self.session.comparisons[key] = Comparison(self.session.input, list(key[1]))
+        self.comparison = self.session.comparisons[key]
+        baseline = self.session.comparison_baselines.setdefault(key, self.session.shortlist.copy())
+        baseline.update(self.session.shortlist - self.comparison.shortlist)
+        self.comparison_baseline = baseline.copy()
         self.swapped = False
         self.show_pair()
 
@@ -649,6 +666,12 @@ class Window(QMainWindow):
             else "Favorite selected. Use as input, shortlist, or save it."
         )
         self.session.selected = self.comparison.champion
+        node = self.session.nodes[self.session.selected]
+        self.details.setText(
+            f"{node.path.name}\n{node.size[0]} × {node.size[1]} · "
+            f"{node.path.suffix[1:].upper()} · {node.path.stat().st_size:,} bytes\n\n"
+            + self.session.recipe(node.id)
+        )
 
     def choose(self, choice):
         if not self.comparison or not self.comparison.challenger:

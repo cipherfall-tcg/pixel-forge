@@ -4,6 +4,9 @@ from . import __version__
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
     if args == ["--internal-worker"]:
         from .worker import main as worker_main

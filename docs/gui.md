@@ -34,8 +34,7 @@ Viewing backgrounds are not burned into exports. **Compare original** and
 
 ## A/B selection
 
-After generation finishes (or you cancel the remaining jobs), press **Start A/B
-selection**. The current input starts as favorite and each generated result gets
+After generation finishes (or you cancel the remaining jobs), press **Start / resume A/B**. The current input starts as favorite and each generated result gets
 a turn as challenger. This finds a favorite plus alternatives, not a full ranking.
 
 | Control | Effect |
@@ -48,7 +47,8 @@ a turn as challenger. This finds a favorite plus alternatives, not a full rankin
 | Swap A/B | Swap display positions without changing the candidates |
 | Hide method labels | Hide pane labels during comparison |
 
-All candidates remain in the history tree. Select any candidate to inspect or
+Comparison progress is retained within the session: inspect another result, then
+use Start / resume A/B to continue that round. All candidates remain in the history tree. Select any candidate to inspect or
 shortlist it. **Toggle shortlist ★** marks the selection; **Show shortlist only**
 filters the candidate grid. A/B choices do not automatically start processing.
 
