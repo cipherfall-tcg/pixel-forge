@@ -1,0 +1,93 @@
+"""Source and frozen-runtime smoke checks, including actual GUI worker launches."""
+
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from PIL import Image
+
+
+def main():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ["PIXEL_FORGE_RENDERER"] = "qt"
+    from PySide6.QtWidgets import QApplication
+
+    from .gui import Window
+    from .runtime import node_binary
+
+    app = QApplication.instance() or QApplication([])
+    window = Window()
+    window.show()
+    # A bundled executable must not depend on system Python/Node lookup.
+    old_path = os.environ.get("PATH", "")
+    if getattr(sys, "frozen", False):
+        assert node_binary() and "vendor" in node_binary(), "Bundled Node runtime missing"
+        os.environ["PATH"] = ""
+
+    def wait():
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            app.processEvents()
+            if not window.process and not window.queue:
+                app.processEvents()
+                return
+            time.sleep(0.01)
+        raise RuntimeError("GUI worker timed out: " + window.status.text())
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="pixel-forge-smoke-") as directory:
+            folder = Path(directory)
+            source = folder / "space name.png"
+            image = Image.new("RGBA", (16, 16))
+            image.paste((30, 140, 190, 255), (3, 3, 12, 12))
+            image.save(source)
+            window.load_image(str(source))
+            wait()
+            assert len(window.session.nodes) == 1, window.status.text()
+            root = window.session.input
+            window.generate()
+            wait()
+            assert len(window.round_results) == 12, window.status.text() + str(window.failed)
+            assert not window.failed, str(window.failed)
+            first = window.round_results.copy()
+            window.start_comparison()
+            window.choose("b")
+            window.choose("tie")
+            window.undo()
+            window.comparison = None
+            window.select_node(first[0])
+            window.use_input()
+            for method, checkbox in window.method_checks.items():
+                checkbox.setChecked(method in ("pixelpure", "nearest_neighbor"))
+            window.generate()
+            wait()
+            assert len(window.round_results) == 2
+            window.select_node(first[0])
+            exported = window.save_to(str(folder / "chosen.svg"))
+            assert (
+                exported
+                and exported.read_bytes() == window.session.nodes[first[0]].path.read_bytes()
+            )
+            window.select_node(root)
+            window.use_input()
+            assert all(key in window.session.nodes for key in first)
+            screenshot = os.environ.get("PIXEL_FORGE_SCREENSHOT")
+            if screenshot:
+                app.processEvents()
+                window.grab().save(screenshot)
+            result = dict(
+                ok=True,
+                methods=12,
+                branching=True,
+                export=True,
+                frozen=bool(getattr(sys, "frozen", False)),
+            )
+            print(json.dumps(result), flush=True)
+        return 0
+    finally:
+        window.close()
+        app.processEvents()
+        os.environ["PATH"] = old_path

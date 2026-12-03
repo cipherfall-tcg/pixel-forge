@@ -1,0 +1,45 @@
+# Cipherfall Pixel Forge
+
+Native desktop pixel-art conversion and visual comparison, with chainable CLI tools.
+
+Pixel Forge runs locally. Drop an image, generate effects, compare A/B, choose a
+result as the next input, and repeat. Earlier branches remain available until you
+close the session. Export only the images you choose.
+
+- [Download releases](https://github.com/cipherfall-tcg/pixel-forge/releases)
+- [GUI guide](docs/gui.md) · [CLI guide](docs/cli.md)
+- [Algorithms](docs/algorithms.md) · [Examples](examples/README.md)
+- [Development and releases](docs/development.md) · [Third-party notices](THIRD_PARTY.md)
+
+## Source setup
+
+Python 3.12+, Node.js 22+, and npm are required for development (not packaged apps).
+
+```sh
+uv sync --group dev
+npm ci --ignore-scripts
+uv run pixel-forge-gui
+uv run pixel-forge --help
+```
+
+Packaged downloads include the GUI, CLI, Node and conversion libraries. Extract
+the entire archive; keep the application and its runtime folder together.
+
+## CLI quick start
+
+```sh
+pixel-forge pixelpure original.png
+pixel-forge nearest-neighbor original.pixelpure.svg --scale 4
+pixel-forge smooth original.pixelpure.nnup.svg
+pixel-forge compare original.png -o comparisons
+```
+
+Inputs: PNG, JPEG and generated SVG. Operations preserve originals and append
+operation tokens to output filenames. A public synthetic example is provided in
+`examples/`; no Cipherfall card artwork is included.
+
+## License
+
+Copyright (C) 2026 Cipherfall. The project's own code and documentation are
+licensed under GNU AGPL-3.0-or-later. Dependencies retain their licenses; see
+[LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).

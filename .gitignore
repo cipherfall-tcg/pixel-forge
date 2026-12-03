@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+node_modules/
+build/
+dist/
+output/
+vendor/
+*.spec
+!pixel-forge.spec
+.DS_Store

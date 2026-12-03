@@ -1,0 +1,81 @@
+"""One JSON request per isolated process. Successful replies are JSON only."""
+
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from PIL import Image
+
+from . import artwork
+from .methods import dispatch
+
+
+def preview(path, target, max_side=256):
+    if Path(path).suffix.lower() == ".svg":
+        root = ET.fromstring(Path(path).read_bytes())
+        width, height = float(root.attrib["width"]), float(root.attrib["height"])
+        ratio = max_side / max(width, height)
+        image = artwork.render(Path(path).read_bytes(), ratio)
+    else:
+        image = artwork.read_image(path)
+        ratio = max_side / max(image.size)
+        image = image.resize(
+            tuple(max(1, round(d * ratio)) for d in image.size),
+            Image.Resampling.NEAREST,
+        )
+    image.save(target)
+
+
+def execute(request):
+    os.environ["PIXEL_FORGE_RENDERER"] = "qt"
+    kind = request.get("kind", "convert")
+    source = Path(request["source"])
+    if kind == "convert":
+        path = dispatch(
+            request["method"],
+            source,
+            Path(request["target"]),
+            request.get("params", {}),
+        )
+    elif kind == "export-png":
+        target = Path(request["target"])
+        if source.suffix.lower() == ".svg":
+            root = ET.fromstring(source.read_bytes())
+            ratio = request["width"] / float(root.attrib["width"])
+            image = artwork.render(source.read_bytes(), ratio)
+        else:
+            image = artwork.read_image(source)
+            height = max(1, round(image.height * request["width"] / image.width))
+            image = image.resize((request["width"], height), Image.Resampling.LANCZOS)
+        image.save(target, format="PNG")
+        path = target
+    elif kind == "inspect":
+        path = source
+    else:
+        raise ValueError("Unknown worker request")
+    if path.suffix.lower() == ".svg":
+        root = ET.fromstring(path.read_bytes())
+        size = [max(1, round(float(root.attrib[k]))) for k in ("width", "height")]
+    else:
+        size = list(artwork.read_image(path).size)
+    if request.get("preview"):
+        preview(path, Path(request["preview"]))
+    return dict(
+        path=str(path),
+        size=size,
+        bytes=path.stat().st_size,
+        preview=request.get("preview"),
+    )
+
+
+def main():
+    try:
+        request = json.loads(sys.stdin.buffer.read())
+        result = execute(request)
+        print(json.dumps(dict(ok=True, **result)), flush=True)
+        return 0
+    except Exception as exc:
+        print(json.dumps(dict(ok=False, error=str(exc))), flush=True)
+        return 1

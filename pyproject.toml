@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cipherfall-pixel-forge"
+version = "0.1.0"
+description = "Local pixel-art conversion, branching and visual comparison studio"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+authors = [{name = "Cipherfall"}]
+dependencies = [
+  "Pillow>=12,<15", "numpy>=2,<3", "vtracer==1.0.0", "scalerack==0.3.1",
+  "PySide6>=6.10,<7", "psutil>=7,<8"
+]
+
+[project.urls]
+Homepage = "https://github.com/cipherfall-tcg/pixel-forge"
+Issues = "https://github.com/cipherfall-tcg/pixel-forge/issues"
+
+[project.scripts]
+pixel-forge = "pixel_forge.cli:main"
+
+[project.gui-scripts]
+pixel-forge-gui = "pixel_forge.gui:main"
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.16,<7",
+    "ruff>=0.14,<1",
+]
+
+[tool.setuptools]
+packages = ["pixel_forge"]
+
+[tool.setuptools.package-data]
+pixel_forge = ["*.mjs"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
