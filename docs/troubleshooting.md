@@ -13,13 +13,31 @@ single executable out of its runtime folder.
 - **macOS:** open `Pixel Forge.app`. The adjacent `pixel-forge` shell launcher is
   the CLI. Choose arm64 for Apple Silicon or x64 for an Intel Mac.
 
-Initial packages are not publisher-signed or notarized. macOS Gatekeeper or
-Windows SmartScreen may ask you to confirm the publisher or refuse an unfamiliar
-app. Consult your OS's normal app-approval process; do not globally disable
-security protections. Managed computers may require an administrator's approval.
+Mac packages through v0.1.3 are not publisher-signed or notarized. Future tagged
+Mac releases require Developer ID signing and notarization after the maintainer
+completes [credential setup](macos-signing.md); check `release-info.json` for the
+notarization record. Signed/notarized apps may still show the normal first-open
+confirmation, but should not show the unverified-developer warning.
+
+Windows packages remain unsigned, so SmartScreen may flag an unfamiliar app.
+For legacy unsigned Mac packages, consult your OS's normal app-approval process;
+do not globally disable security protections. Managed computers may require an
+administrator's approval.
 
 Python and Node are bundled. Source installations instead require the documented
 Python/Node setup and `npm ci --ignore-scripts`.
+
+## Mac app exits immediately when opened from Finder
+
+v0.1.3 and earlier selected the console executable as the app bundle’s Finder
+entry point. Opening the nested GUI executable directly works around that
+packaging issue: in Finder, right-click **Pixel Forge.app → Show Package Contents**,
+open **Contents → MacOS**, and launch **pixel-forge-gui**.
+
+The next release explicitly selects the GUI entry point and checks it using
+Launch Services in both the built app and the extracted release ZIP. This is
+separate from Gatekeeper approval/signing; approving an older app does not fix
+its entry point. Do not edit a signed app’s Info.plist, as that invalidates its signature.
 
 ## Missing effects or errors
 

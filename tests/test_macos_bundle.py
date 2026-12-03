@@ -1,0 +1,55 @@
+import json
+import plistlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.macos_bundle import check_finder_launch, validate_bundle
+
+
+class MacBundleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.app = Path(self.temp.name) / "Pixel Forge.app"
+        folder = self.app / "Contents/MacOS"
+        folder.mkdir(parents=True)
+        self.gui = folder / "pixel-forge-gui"
+        self.gui.write_text("gui")
+        self.gui.chmod(0o755)
+        self.info = self.app / "Contents/Info.plist"
+        self.write_info(CFBundleExecutable="pixel-forge-gui", LSBackgroundOnly=False)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def write_info(self, **values):
+        self.info.write_bytes(plistlib.dumps(values))
+
+    def test_rejects_cli_entry_point_and_background_mode(self):
+        self.assertEqual(validate_bundle(self.app), self.gui)
+        self.write_info(CFBundleExecutable="pixel-forge")
+        with self.assertRaisesRegex(RuntimeError, "Finder must launch"):
+            validate_bundle(self.app)
+        for flag in ("LSBackgroundOnly", "LSUIElement"):
+            self.write_info(CFBundleExecutable="pixel-forge-gui", **{flag: True})
+            with self.assertRaisesRegex(RuntimeError, "foreground"):
+                validate_bundle(self.app)
+        self.write_info(CFBundleExecutable="pixel-forge-gui")
+        self.gui.unlink()
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            validate_bundle(self.app)
+
+    def test_launch_services_requires_success_from_application(self):
+        def launch(args, **kwargs):
+            self.assertEqual(args[:3], ["open", "-n", "-W"])
+            self.assertIn(str(self.app.resolve()), args)
+            Path(args[args.index("--stdout") + 1]).write_text(
+                json.dumps(dict(ok=True, frozen=True))
+            )
+
+        with patch("scripts.macos_bundle.subprocess.run", side_effect=launch):
+            self.assertTrue(check_finder_launch(self.app)["ok"])
+        with patch("scripts.macos_bundle.subprocess.run"):
+            with self.assertRaisesRegex(RuntimeError, "did not finish"):
+                check_finder_launch(self.app)

@@ -8,13 +8,26 @@ on:
       target:
         required: true
         type: string
+    secrets:
+      MACOS_CERTIFICATE_P12_BASE64:
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_TEAM_ID:
+        required: false
+      APPLE_API_KEY_P8_BASE64:
+        required: false
+      APPLE_API_KEY_ID:
+        required: false
+      APPLE_API_ISSUER_ID:
+        required: false
 permissions:
   contents: read
 jobs:
   native:
     name: ${{ inputs.target }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 65
     env:
       QT_QPA_PLATFORM: offscreen
       PIXEL_FORGE_RENDERER: qt
@@ -51,10 +64,23 @@ jobs:
         env:
           PIXEL_FORGE_SCREENSHOT: gui-screenshot.png
         run: uv run pixel-forge --self-test
+      - name: Prepare Mac release signing
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: uv run python scripts/macos_signing.py prepare
       - name: Build native package and smoke-test frozen GUI and workers
         run: uv run python scripts/build.py
       - name: Verify extracted release archive
         run: uv run python scripts/check_bundle.py
+      - name: Remove Mac signing credentials
+        if: always() && runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: python scripts/macos_signing.py cleanup
       - name: Upload native package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -70,5 +96,7 @@ jobs:
           path: |
             gui-screenshot.png
             dist/bundle-check.json
+            dist/macos-notarization.json
+            dist/notary-log.json
           if-no-files-found: warn
           retention-days: 2

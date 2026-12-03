@@ -1,4 +1,5 @@
 # Native onedir bundles; Qt libraries remain replaceable shared libraries.
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -12,10 +13,15 @@ a=Analysis([str(root/'scripts/entry.py')],pathex=[str(root)],datas=datas,hiddeni
     excludes=['PySide6.QtWebEngineCore','PySide6.QtWebEngineWidgets','PySide6.QtWebEngineQuick',
               'PySide6.QtQml','PySide6.QtQuick','PySide6.QtPdf','PySide6.QtPdfWidgets',
               'PySide6.QtMultimedia','PySide6.Qt3DCore','tkinter'])
+identity=os.environ.get('PIXEL_FORGE_SIGNING_IDENTITY') if sys.platform=='darwin' else None
+entitlements=str(root/'packaging/macos/entitlements.plist') if identity else None
 pyz=PYZ(a.pure)
-cli=EXE(pyz,a.scripts,[],exclude_binaries=True,name='pixel-forge',console=True)
-gui=EXE(pyz,a.scripts,[],exclude_binaries=True,name='pixel-forge-gui',console=False)
+cli=EXE(pyz,a.scripts,[],exclude_binaries=True,name='pixel-forge',console=True,codesign_identity=identity,entitlements_file=entitlements)
+gui=EXE(pyz,a.scripts,[],exclude_binaries=True,name='pixel-forge-gui',console=False,codesign_identity=identity,entitlements_file=entitlements)
 coll=COLLECT(cli,gui,a.binaries,a.datas,strip=False,upx=False,name='PixelForge')
 if sys.platform=='darwin':
-    app=BUNDLE(coll,name='Pixel Forge.app',bundle_identifier='org.cipherfall.pixel-forge',
-       info_plist={'CFBundleShortVersionString':version.split('-')[0],'NSHighResolutionCapable':True})
+    # COLLECT sorts entries alphabetically; give BUNDLE the GUI explicitly first.
+    app=BUNDLE(gui,coll,name='Pixel Forge.app',bundle_identifier='org.cipherfall.pixel-forge',
+       codesign_identity=identity,entitlements_file=entitlements,
+       info_plist={'CFBundleShortVersionString':version.split('-')[0],'NSHighResolutionCapable':True,
+                   'CFBundleExecutable':'pixel-forge-gui','LSBackgroundOnly':False,'LSUIElement':False})

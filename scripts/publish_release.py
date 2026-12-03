@@ -15,6 +15,33 @@ def gh(*args, check=True):
     return subprocess.run(["gh", *args], check=check, capture_output=True, text=True)
 
 
+def verify_macos_notarization(packages):
+    records = {}
+    for package in packages:
+        if "-macos-" not in package.name:
+            continue
+        evidence = package.with_name(package.name.removesuffix(".zip") + ".notarization.json")
+        record = json.loads(evidence.read_text())
+        if (
+            record.get("status") != "Accepted"
+            or not record.get("id")
+            or not all(
+                record.get(key) is True
+                for key in ("stapled", "signature_verified", "gatekeeper_verified")
+            )
+            or not re.fullmatch(r"[A-Z0-9]{10}", record.get("team_id", ""))
+            or record.get("archive") != package.name
+            or record.get("sha256") != hashlib.sha256(package.read_bytes()).hexdigest()
+        ):
+            raise RuntimeError(f"Missing or invalid Mac signing evidence: {package.name}")
+        records[package.name] = record
+    if len(records) != 2:
+        raise RuntimeError("Both Mac architectures require notarization evidence")
+    if len({record["team_id"] for record in records.values()}) != 1:
+        raise RuntimeError("Both Mac packages must be signed by the same Apple team")
+    return records
+
+
 def main():
     tag = os.environ["GITHUB_REF_NAME"]
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
@@ -35,13 +62,19 @@ def main():
     files = [folder / name for name in expected]
     if not all(file.is_file() and file.stat().st_size > 0 for file in files):
         raise RuntimeError("Release package set is incomplete")
+    notarization = verify_macos_notarization(files)
     (folder / "SHA256SUMS.txt").write_text(
         "".join(hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n" for p in files),
         encoding="utf-8",
     )
     (folder / "release-info.json").write_text(
         json.dumps(
-            dict(version=version, commit=os.environ["GITHUB_SHA"], packages=expected),
+            dict(
+                version=version,
+                commit=os.environ["GITHUB_SHA"],
+                packages=expected,
+                macos_notarization=notarization,
+            ),
             indent=2,
         ),
         encoding="utf-8",
@@ -60,7 +93,9 @@ frozen-runtime smoke tests and extracted-archive checks before publication.
 - [CLI guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/cli.md)
 - [First launch and troubleshooting](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/troubleshooting.md)
 
-Initial packages are unsigned. SHA256SUMS.txt lists the package checksums.
+Mac apps are Developer ID signed, notarized by Apple, and include stapled tickets.
+Windows packages are unsigned. SHA256SUMS.txt lists the package checksums;
+release-info.json records the Mac notarization submissions and archive hashes.
 Commit: `{os.environ["GITHUB_SHA"]}`. License: GNU AGPL-3.0-or-later;
 third-party components retain their own licenses and source availability notices.
 """,

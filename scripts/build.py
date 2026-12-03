@@ -12,6 +12,14 @@ from importlib import metadata
 from pathlib import Path
 
 from fetch_node import fetch
+from macos_bundle import check_finder_launch, validate_bundle
+from macos_signing import (
+    archive_evidence,
+    notarize_app,
+    sign_app,
+    signing_environment,
+    signing_required,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +37,9 @@ def build():
         raise RuntimeError("Release tag does not match project version")
     system = {"Linux": "linux", "Windows": "windows", "Darwin": "macos"}[platform.system()]
     architecture = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    signed_release = signing_required(system)
+    if signed_release:
+        signing_environment()  # Fail before building if a release lacks credentials.
     fetch(ROOT)
     subprocess.run(
         [
@@ -94,9 +105,19 @@ def build():
         ),
         encoding="utf-8",
     )
+    app = stage / "Pixel Forge.app"
+    if system == "macos":
+        validate_bundle(app)
+    if signed_release:
+        sign_app(app)
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PIXEL_FORGE_RENDERER="qt")
     subprocess.run([str(cli), "--version"], env=env, check=True)
     subprocess.run([str(gui), "--self-test"], env=env, check=True, timeout=180)
+    notarization = None
+    if signed_release:
+        notarization = notarize_app(app, ROOT / "dist/macos-notarization.json")
+    if system == "macos":
+        check_finder_launch(app)
     releases = ROOT / "dist/releases"
     releases.mkdir(exist_ok=True)
     if system == "linux":
@@ -121,6 +142,8 @@ def build():
         archive = Path(
             shutil.make_archive(str(releases / stage.name), "zip", stage.parent, stage.name)
         )
+    if notarization:
+        archive_evidence(archive, notarization)
     print(str(archive))
     return archive
 

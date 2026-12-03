@@ -10,11 +10,16 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from macos_bundle import check_finder_launch, validate_bundle
+from macos_signing import signing_required, verify_app
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    archives = list((ROOT / "dist/releases").glob("*"))
+    archives = [
+        p for p in (ROOT / "dist/releases").glob("*") if p.name.endswith((".zip", ".tar.gz"))
+    ]
     assert len(archives) == 1, "Expected exactly one package for this native build"
     archive = archives[0]
     with tempfile.TemporaryDirectory(prefix="pixel-forge extracted ") as directory:
@@ -30,6 +35,9 @@ def main():
         stage = next(p for p in folder.iterdir() if p.is_dir() and p.name != "__MACOSX")
         if platform.system() == "Darwin":
             base = stage / "Pixel Forge.app/Contents/MacOS"
+            validate_bundle(stage / "Pixel Forge.app")
+            if signing_required("macos"):
+                verify_app(stage / "Pixel Forge.app")
         else:
             base = stage
         suffix = ".exe" if platform.system() == "Windows" else ""
@@ -43,6 +51,8 @@ def main():
             timeout=180,
             cwd=folder,
         )
+        if platform.system() == "Darwin":
+            check_finder_launch(stage / "Pixel Forge.app")
         record = json.loads(result.stdout.strip().splitlines()[-1])
         assert record["frozen"]
         record["archive"] = archive.name

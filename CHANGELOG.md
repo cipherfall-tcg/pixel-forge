@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Fixed Finder launching the command-line executable instead of the GUI. Explicitly
+  set the GUI bundle entry point and foreground mode, and added Launch Services
+  smoke checks for built and extracted Mac apps.
+
+- Added mandatory Developer ID signing, Apple notarization, ticket stapling, and
+  Gatekeeper verification for both Mac release architectures.
+- Added temporary CI keychain setup/cleanup, credential configuration instructions,
+  signed-runtime smoke checks, and archive-bound notarization evidence.
+- Blocked publication when Mac credentials, signing, notarization or verification
+  are missing or fail. Existing published releases are unchanged.
+
 ## 0.1.3
 
 - Added multi-file picker and drag/drop with independent histories, current inputs,

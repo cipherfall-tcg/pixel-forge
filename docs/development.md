@@ -46,18 +46,23 @@ SHA-256 against Node's published SHASUMS256.txt. It builds the two native launch
 with PyInstaller, collects runtime libraries and dependency notices, and tests
 the packaged GUI/CLI before producing a release archive. `check_bundle.py` extracts
 that archive into a separate folder, including spaces in its path, and runs the
-frozen worker smoke test again. Do not cross-compile these binaries.
+frozen worker smoke test again. On macOS, both checks validate the Info.plist
+GUI entry point and foreground flags, then launch the app through Launch Services
+(`open`), collecting and verifying the launched app’s smoke-test result. Do not cross-compile these binaries.
 
 The build targets are Linux x64 (Ubuntu 24.04), Windows x64 (Windows Server 2022
 runner), macOS arm64 and macOS x64 (macOS 15 runners). Other OS versions are not
-claimed as verified. Initial builds are unsigned; see Troubleshooting.
+claimed as verified. Mac release tags require signing and notarization; see
+[Mac credential setup](macos-signing.md). Development artifacts and Windows builds
+remain unsigned.
 
 ## CI
 
 Pull requests, main pushes, and manual runs execute the four hosted native build
 jobs. Jobs install frozen dependencies, run tests and documented examples, build,
 test extracted archives, and upload native packages plus screenshots as Actions
-artifacts. They use read-only permissions and no repository secrets. Public-fork
+artifacts. Build jobs use read-only permissions. Only Mac release-tag signing
+steps receive the configured Apple credentials; PR builds never import them. Public-fork
 changes never run on the Cipherfall self-hosted machines.
 
 The new repository intentionally uses GitHub-hosted runners. It does not inherit
@@ -66,11 +71,15 @@ Actions are pinned to full commit SHAs with release comments.
 
 ## Publish a release
 
+First configure the six secrets in [Mac signing setup](macos-signing.md). Missing
+credentials block a tagged release; unsigned Mac releases are no longer allowed.
+
 1. Set the version in `pyproject.toml` and `pixel_forge/__init__.py`; update the
    lockfile if dependencies changed. The macOS bundle version is derived from metadata. Update CHANGELOG.md and run all checks.
 2. Commit and push, then create and push `vVERSION` (for example `v0.1.0`).
 3. The four native jobs rebuild and verify that tag. The publishing job waits for
-   all of them. It verifies exactly the four expected archive names, creates
+   all of them. Mac packages must also have valid notarization evidence tied to
+   their exact archive hashes. It verifies the four expected archive names, creates
    checksums and release metadata, uploads them to a draft release, checks the
    uploaded names, then publishes.
 4. A suffix such as `-rc.1` marks a prerelease. The tag must match package metadata.

@@ -10,6 +10,7 @@ export your chosen outputs or shortlists.
 - [Download releases](https://github.com/cipherfall-tcg/pixel-forge/releases)
 - [GUI guide](docs/gui.md) · [CLI guide](docs/cli.md)
 - [Algorithms](docs/algorithms.md) · [Examples](examples/README.md)
+- [Mac signing setup](docs/macos-signing.md)
 - [Development and releases](docs/development.md) · [Third-party notices](THIRD_PARTY.md)
 
 ## Source setup
