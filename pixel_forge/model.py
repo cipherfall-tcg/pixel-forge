@@ -72,13 +72,17 @@ class Session:
 
 
 class Comparison:
-    """Champion plus shortlist, not a full ranking. Choices can be undone."""
+    """Pairwise review; exhaustive mode requires the final champion to beat each rival."""
 
-    def __init__(self, champion, challengers):
+    def __init__(self, champion, challengers, *, exhaustive=False):
         self.champion = champion
         self.queue = [item for item in challengers if item != champion]
         self.shortlist = set()
         self.history = []
+        self.pool = list(dict.fromkeys([champion, *challengers]))
+        self.exhaustive = exhaustive
+        self.wins = set()
+        self.deferred = set()
 
     @property
     def challenger(self):
@@ -87,17 +91,64 @@ class Comparison:
     def choose(self, choice):
         if choice not in ("champion", "challenger", "tie", "skip") or not self.queue:
             raise ValueError("Invalid comparison choice")
-        self.history.append((self.champion, self.queue.copy(), self.shortlist.copy()))
+        self.history.append(
+            (
+                self.champion,
+                self.queue.copy(),
+                self.shortlist.copy(),
+                self.wins.copy(),
+                self.deferred.copy(),
+            )
+        )
         challenger = self.queue.pop(0)
         if choice == "challenger":
+            previous = self.champion
             self.champion = challenger
+            self.wins = {previous}
+            if self.exhaustive:
+                self.queue = [
+                    n
+                    for n in self.pool
+                    if n != challenger and n not in self.wins and n not in self.deferred
+                ]
+        elif choice == "champion":
+            self.wins.add(challenger)
         elif choice == "tie":
             self.shortlist.add(challenger)
             self.shortlist.add(self.champion)
+            self.deferred.add(challenger)
+        elif choice == "skip":
+            self.deferred.add(challenger)
 
     def undo(self):
         if self.history:
-            self.champion, self.queue, self.shortlist = self.history.pop()
+            (self.champion, self.queue, self.shortlist, self.wins, self.deferred) = (
+                self.history.pop()
+            )
+
+    def resolve(self, pending, node_id):
+        def value(item):
+            return node_id if item == pending else item
+
+        self.pool = list(dict.fromkeys(value(n) for n in self.pool))
+        self.queue = list(dict.fromkeys(value(n) for n in self.queue))
+        self.history = [
+            (
+                value(c),
+                [value(n) for n in q],
+                {value(n) for n in s},
+                {value(n) for n in w},
+                {value(n) for n in d},
+            )
+            for c, q, s, w, d in self.history
+        ]
+
+    def remove(self, pending):
+        self.pool = [n for n in self.pool if n != pending]
+        self.queue = [n for n in self.queue if n != pending]
+        self.history = [
+            (c, [n for n in q if n != pending], s, w, d) for c, q, s, w, d in self.history
+        ]
 
 
 @dataclass
@@ -121,6 +172,11 @@ class Workspace:
     status: str = "Import queued"
     view_state: list = field(default_factory=list)
     shortlist_only: bool = False
+    review: Comparison | None = None
+    review_key: object = None
+    pending: dict = field(default_factory=dict)
+    pending_jobs: dict = field(default_factory=dict)
+    review_paused: bool = False
 
 
 def unique_path(path):

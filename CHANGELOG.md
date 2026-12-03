@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added explicit checkbox checkmarks, 14-point button text, centered Prefer buttons,
+  a dedicated Files drop zone, and clickable effect-chain breadcrumbs.
+- Made A/B reviews start automatically, prioritize/generate the next challenger,
+  verify the final winner against earlier rivals, and end with a completion pane.
+- Fixed votes and swap during thumbnail inspection, pending-result transitions,
+  cancellation/resume, and fractional-zoom pixelpure preview seams.
+- Added an original pixel-art forge icon with native Mac ICNS and Windows ICO
+  packaging, runtime application icons, and Mac bundle icon validation.
+
 - Fixed Finder launching the command-line executable instead of the GUI. Explicitly
   set the GUI bundle entry point and foreground mode, and added Launch Services
   smoke checks for built and extracted Mac apps.

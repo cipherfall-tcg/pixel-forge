@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QImage,
     QImageReader,
     QKeySequence,
     QPainter,
@@ -34,6 +35,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLayout,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -55,6 +57,7 @@ from PySide6.QtWidgets import (
 from . import __version__
 from .methods import METHODS, dimensions, extension, parameters
 from .model import Comparison, Node, Session, Workspace, unique_path
+from .pixel_svg import decode as decode_pixel_svg
 from .runtime import worker_command
 from .theme import ACCENT, BACKGROUND, MUTED, TEXT
 
@@ -78,7 +81,15 @@ class ImageView(QGraphicsView):
     def load(self, node):
         self.scene().clear()
         if node.path.suffix.lower() == ".svg":
-            item = QGraphicsSvgItem(str(node.path))
+            pixels = decode_pixel_svg(node.path.read_bytes())
+            if pixels is not None:
+                pixels = pixels.convert("RGBA")
+                image = QImage(
+                    pixels.tobytes(), pixels.width, pixels.height, QImage.Format.Format_RGBA8888
+                ).copy()
+                item = self.scene().addPixmap(QPixmap.fromImage(image))
+            else:
+                item = QGraphicsSvgItem(str(node.path))
         else:
             reader = QImageReader(str(node.path))
             reader.setAutoTransform(True)
@@ -93,6 +104,11 @@ class ImageView(QGraphicsView):
         self.scene().setSceneRect(QRectF(0, 0, 1000, bounds.height() * 1000 / bounds.width()))
         self.fit()
         self.loaded.emit(node)
+
+    def clear_message(self, title, hint=""):
+        self.scene().clear()
+        self.empty_title, self.empty_hint = title, hint
+        self.viewport().update()
 
     def fit(self):
         self.fitInView(self.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
@@ -124,8 +140,11 @@ class ImageView(QGraphicsView):
         painter.setBrush(QColor("#0b3546"))
         painter.drawRoundedRect(QRectF(center.x() - 23, center.y() - 68, 46, 46), 10, 10)
         painter.setPen(QColor(ACCENT))
-        painter.drawLine(center.x() - 9, center.y() - 45, center.x() + 9, center.y() - 45)
-        painter.drawLine(center.x(), center.y() - 54, center.x(), center.y() - 36)
+        painter.drawText(
+            QRectF(center.x() - 23, center.y() - 68, 46, 46),
+            Qt.AlignmentFlag.AlignCenter,
+            "✓" if self.empty_title == "Complete!" else "◇",
+        )
         font = QFont(self.font())
         font.setPointSize(12)
         font.setWeight(QFont.Weight.DemiBold)
@@ -162,12 +181,32 @@ class ImageView(QGraphicsView):
             )
 
 
+class FileDropButton(QPushButton):
+    files_added = Signal(list)
+
+    def __init__(self):
+        super().__init__("＋ Add images\nDrop files here")
+        self.setObjectName("fileDropZone")
+        self.setAcceptDrops(True)
+        self.setToolTip("Load PNG, JPEG or SVG files here; comparison panes are for viewing")
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls() and any(u.isLocalFile() for u in event.mimeData().urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        if paths:
+            self.files_added.emit(paths)
+            event.acceptProposedAction()
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Cipherfall Pixel Forge {__version__}")
         self.resize(1440, 940)
-        self.setAcceptDrops(True)
+        self.setAcceptDrops(False)
         self.workspace = Workspace()
         self.workspaces = {}
         self.file_items = {}
@@ -322,6 +361,10 @@ class Window(QMainWindow):
         left_layout.setContentsMargins(16, 20, 12, 16)
         left_layout.setSpacing(10)
         left_layout.addWidget(label("FILES", "eyebrow"))
+        self.drop_zone = FileDropButton()
+        self.drop_zone.clicked.connect(self.open_dialog)
+        self.drop_zone.files_added.connect(self.load_images)
+        left_layout.addWidget(self.drop_zone)
         self.files = QListWidget()
         self.files.setObjectName("fileBrowser")
         self.files.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -371,14 +414,26 @@ class Window(QMainWindow):
         self.input_label = label("Drop an image to begin", name="inputName")
         self.input_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         middle_layout.addWidget(self.input_label)
+        self.breadcrumb_widget = QWidget()
+        self.breadcrumbs = QHBoxLayout(self.breadcrumb_widget)
+        self.breadcrumbs.setContentsMargins(0, 0, 0, 0)
+        self.breadcrumbs.setSpacing(4)
+        self.breadcrumbs.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        self.breadcrumb_scroll = QScrollArea()
+        self.breadcrumb_scroll.setWidgetResizable(True)
+        self.breadcrumb_scroll.setFixedHeight(62)
+        self.breadcrumb_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.breadcrumb_scroll.setWidget(self.breadcrumb_widget)
+        middle_layout.addWidget(self.breadcrumb_scroll)
         self.pair_split = QSplitter()
         self.pair_split.setChildrenCollapsible(False)
         self.views = [
-            ImageView("Drop your artwork here", "PNG, JPEG or SVG · or use Add images"),
-            ImageView("Explore the possibilities", "Generate effects, then select a variant"),
+            ImageView("Your original artwork", "Add images in the Files panel on the left"),
+            ImageView("Effect comparison", "Generate effects to begin your review"),
         ]
         self.view_labels = []
         self.view_meta = []
+        self.prefer_buttons = []
         for index, view in enumerate(self.views):
             panel = QWidget()
             panel.setObjectName("previewCard")
@@ -399,6 +454,13 @@ class Window(QMainWindow):
             header.addWidget(meta)
             layout.addLayout(header)
             layout.addWidget(view, 1)
+            prefer = button(
+                "Prefer A  [A]" if index == 0 else "Prefer B  [B]",
+                lambda checked=False, i=index: self.choose("a" if i == 0 else "b"),
+                "choice",
+            )
+            self.prefer_buttons.append(prefer)
+            layout.addWidget(prefer, 0, Qt.AlignmentFlag.AlignHCenter)
             self.pair_split.addWidget(panel)
             view.moved.connect(self.sync_views)
             view.loaded.connect(
@@ -412,18 +474,16 @@ class Window(QMainWindow):
         controls.setSpacing(7)
         for index, (text, action) in enumerate(
             [
-                ("Prefer A  [A]", lambda: self.choose("a")),
-                ("Prefer B  [B]", lambda: self.choose("b")),
                 ("Tie  [T]", lambda: self.choose("tie")),
                 ("Skip  [S]", lambda: self.choose("skip")),
                 ("Undo", self.undo),
                 ("Swap A/B", self.swap),
             ]
         ):
-            item = button(text, action, "choice" if index < 2 else "quiet")
-            if index == 4:
+            item = button(text, action, "quiet")
+            if index == 2:
                 item.setToolTip("Undo comparison · Ctrl+Z")
-            controls.addWidget(item, 1 if index < 2 else 0)
+            controls.addWidget(item)
         middle_layout.addLayout(controls)
         self.compare_label = label("Inspect variants or start a guided A/B comparison.", "muted")
         middle_layout.addWidget(self.compare_label)
@@ -451,7 +511,7 @@ class Window(QMainWindow):
 
         right = QWidget()
         right.setObjectName("processPanel")
-        right.setMinimumWidth(275)
+        right.setMinimumWidth(330)
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(16, 20, 16, 14)
         right_layout.setSpacing(7)
@@ -542,14 +602,14 @@ class Window(QMainWindow):
         right_layout.addWidget(self.cancel_button)
         right_layout.addSpacing(2)
         right_layout.addWidget(label("SELECTION", "eyebrow"))
-        right_layout.addWidget(button("Start / resume A/B", self.start_comparison))
         right_layout.addWidget(button("Use selected as input", self.use_input))
         self.choose_output_button = button("Choose as output", self.choose_output)
-        right_layout.addWidget(self.choose_output_button)
-        shortlist_row = QHBoxLayout()
-        shortlist_row.addWidget(button("Shortlist ★", self.toggle_shortlist, "quiet"))
-        shortlist_row.addWidget(button("Copy recipe", self.copy_recipe, "quiet"))
-        right_layout.addLayout(shortlist_row)
+        output_row = QHBoxLayout()
+        output_row.addWidget(self.choose_output_button, 1)
+        favorite = button("★", self.toggle_shortlist, "quiet")
+        favorite.setToolTip("Add or remove the selected version from the shortlist")
+        output_row.addWidget(favorite)
+        right_layout.addLayout(output_row)
 
         save_action = QAction("Save image…", self)
         save_action.triggered.connect(self.save_image)
@@ -565,13 +625,14 @@ class Window(QMainWindow):
             ("Export shortlist…", self.export_shortlist),
             ("Save chosen outputs for selected files…", self.save_chosen_outputs),
             ("Export shortlists for selected files…", self.export_batch_shortlists),
+            ("Shortlist selected ★", self.toggle_shortlist),
             ("Copy processing recipe", self.copy_recipe),
+            ("Retry failed methods", self.retry),
         ]:
             action = save_menu.addAction(title)
             action.triggered.connect(callback)
         self.save_button.setMenu(save_menu)
         right_layout.addWidget(self.save_button)
-        right_layout.addWidget(button("Retry failed methods", self.retry, "quiet"))
         self.status = label(
             "Local processing. Session history clears when you close.", name="status"
         )
@@ -677,6 +738,9 @@ class Window(QMainWindow):
         self.batch_button.setEnabled(bool(count) and not busy)
         self.generate_button.setEnabled(bool(self.session.input) and not busy)
         self.cancel_button.setEnabled(busy)
+        if not self.session.input:
+            for button in self.prefer_buttons:
+                button.setEnabled(False)
         self.remove_button.setEnabled(
             self.workspace.id in self.workspaces and not self.workspace_busy(self.workspace.id)
         )
@@ -900,6 +964,11 @@ class Window(QMainWindow):
                 else:
                     session.cache[context["cache"]] = node.id
                     workspace.round_results.append(node.id)
+                    pending = context.get("pending")
+                    if pending and workspace.review:
+                        workspace.review.resolve(pending, node.id)
+                        workspace.pending.pop(pending, None)
+                        workspace.pending_jobs.pop(pending, None)
                     session.rounds[context["parent"]] = workspace.round_results.copy()
                 workspace.status = "Ready: " + node.label
                 if workspace is self.workspace:
@@ -912,6 +981,10 @@ class Window(QMainWindow):
             workspace.status = "Failed: " + context.get("label", request["kind"]) + " — " + message
             if context["kind"] == "convert":
                 workspace.failed.append((request, context))
+                pending = context.get("pending")
+                if pending and workspace.review:
+                    workspace.review.remove(pending)
+                    workspace.pending.pop(pending, None)
         self.process = None
         self.current = None
         process.deleteLater()
@@ -930,6 +1003,8 @@ class Window(QMainWindow):
         self.status.setText(workspace.source.name + ": " + workspace.status)
         if workspace is self.workspace:
             self.refresh_candidates()
+            if self.comparison:
+                self.show_pair()
         QTimer.singleShot(0, self.next_job)
 
     def add_node(self, node):
@@ -972,10 +1047,55 @@ class Window(QMainWindow):
         )
         if not self.comparison:
             root = self.session.nodes[self.session.input]
+            self.swapped = False
             self.views[0].load(root)
-            self.views[1].load(node)
-            self.view_labels[0].setText("Current input")
-            self.view_labels[1].setText(node.label)
+            self.view_labels[0].setText(root.label)
+            if node_id == self.session.input:
+                self.views[1].clear_message(
+                    "Ready to compare", "Generate effects, or press Prefer A to begin"
+                )
+                self.view_labels[1].setText("Next effect")
+                self.view_meta[1].clear()
+                self.prefer_buttons[0].setEnabled(True)
+                self.prefer_buttons[1].setEnabled(False)
+            else:
+                self.views[1].load(node)
+                self.view_labels[1].setText(node.label)
+                for button in self.prefer_buttons:
+                    button.setEnabled(True)
+            self.update_breadcrumbs(node_id)
+
+    def update_breadcrumbs(self, node_id=None):
+        while self.breadcrumbs.count():
+            item = self.breadcrumbs.takeAt(0)
+            if item.widget():
+                item.widget().hide()
+                item.widget().deleteLater()
+        node_id = node_id or self.session.input
+        chain = []
+        while node_id:
+            node = self.session.nodes[node_id]
+            chain.append(node)
+            node_id = node.parent
+        chain.reverse()
+        for i, node in enumerate(chain):
+            if i:
+                self.breadcrumbs.addWidget(QLabel("→"))
+            button = QPushButton(node.label + (" (current)" if i == len(chain) - 1 else ""))
+            button.setProperty("tone", "quiet")
+            button.setToolTip(self.session.recipe(node.id))
+            button.clicked.connect(lambda checked=False, key=node.id: self.jump_to(key))
+            self.breadcrumbs.addWidget(button)
+        self.breadcrumbs.addStretch()
+
+    def jump_to(self, node_id):
+        self.select_node(node_id)
+        if not self.workspace_busy(self.workspace.id):
+            self.use_input()
+        else:
+            self.status.setText(
+                "Viewing history. Finish or cancel this file’s work to use it as input."
+            )
 
     def use_input(self):
         if self.workspace_busy(self.workspace.id):
@@ -983,6 +1103,15 @@ class Window(QMainWindow):
             return
         if self.session.selected:
             self.session.input = self.session.selected
+            match = next(
+                (
+                    (key, review)
+                    for key, review in self.session.comparisons.items()
+                    if key[0] == self.session.input
+                ),
+                (None, None),
+            )
+            self.workspace.review_key, self.workspace.review = match
             self.comparison = None
             self.round_results = self.session.rounds.get(self.session.input, []).copy()
             self.update_input()
@@ -994,6 +1123,7 @@ class Window(QMainWindow):
         node = self.session.nodes.get(self.session.input)
         self.input_label.setText("Current input: " + (node.path.name if node else "none"))
         self.update_estimates()
+        self.update_breadcrumbs()
 
     def update_estimates(self):
         node = self.session.nodes.get(self.session.input)
@@ -1044,11 +1174,16 @@ class Window(QMainWindow):
     def queue_effects(self, workspace):
         session = workspace.session
         workspace.comparison = None
+        workspace.review_paused = False
         workspace.round_input = session.input
         workspace.round_results = []
         workspace.failed = []
         node = session.nodes[workspace.round_input]
         skipped = []
+        planned = []
+        caches = []
+        workspace.pending = {}
+        workspace.pending_jobs = {}
         for method in METHODS:
             if not self.method_checks[method.id].isChecked():
                 continue
@@ -1063,9 +1198,14 @@ class Window(QMainWindow):
                 if size[0] * size[1] > self.limit.value() * 1_000_000:
                     raise ValueError(f"{size[0]} × {size[1]} exceeds limit")
                 cache = Session.cache_key(node.path, method.id, params)
+                caches.append(cache)
                 if cache in session.cache:
                     workspace.round_results.append(session.cache[cache])
+                    planned.append(session.cache[cache])
                     continue
+                pending = "pending:" + cache
+                planned.append(pending)
+                workspace.pending[pending] = method.label
                 folder = Path(workspace.temp.name) / uuid.uuid4().hex
                 folder.mkdir()
                 target = folder / (
@@ -1087,10 +1227,32 @@ class Window(QMainWindow):
                     parent=node.id,
                     params=params,
                     cache=cache,
+                    pending=pending,
                 )
+                workspace.pending_jobs[pending] = (request, context)
                 self.enqueue(request, context)
             except ValueError as exc:
                 skipped.append(method.label + ": " + str(exc))
+        key = (workspace.round_input, tuple(caches))
+        if planned:
+            review = session.comparisons.get(key)
+            if review is None:
+                review = Comparison(workspace.round_input, planned, exhaustive=True)
+                session.comparisons[key] = review
+            else:
+                for candidate in planned:
+                    if candidate not in review.pool:
+                        review.pool.append(candidate)
+                        review.queue.append(candidate)
+            workspace.review = review
+            workspace.review_key = key
+            workspace.comparison = review
+            workspace.comparison_baseline = session.shortlist - review.shortlist
+            workspace.swapped = False
+            if workspace is self.workspace:
+                self.show_pair()
+        else:
+            workspace.review = None
         session.rounds[workspace.round_input] = workspace.round_results.copy()
         if not self.workspace_busy(workspace.id):
             workspace.status = (
@@ -1120,42 +1282,76 @@ class Window(QMainWindow):
         self.candidates.blockSignals(False)
 
     def start_comparison(self):
-        if self.workspace_busy(self.workspace.id):
-            self.status.setText("Wait for this file, or cancel outstanding methods first.")
+        self.workspace.review_paused = False
+        if self.workspace.review:
+            self.comparison = self.workspace.review
+            self.show_pair()
             return
-        if not self.session.input or not self.round_results:
+        if not self.session.input:
+            self.status.setText("Add images in the Files panel first.")
             return
-        key = (self.session.input, tuple(dict.fromkeys(self.round_results)))
-        if key not in self.session.comparisons:
-            self.session.comparisons[key] = Comparison(self.session.input, list(key[1]))
-        self.comparison = self.session.comparisons[key]
-        baseline = self.session.comparison_baselines.setdefault(key, self.session.shortlist.copy())
-        baseline.update(self.session.shortlist - self.comparison.shortlist)
-        self.comparison_baseline = baseline.copy()
+        if not self.round_results:
+            if self.workspace_busy(self.workspace.id):
+                self.status.setText("Preparing this image for comparison…")
+                return
+            self.queue_effects(self.workspace)
+            return
+        self.comparison = Comparison(self.session.input, self.round_results, exhaustive=True)
+        self.workspace.review = self.comparison
+        self.comparison_baseline = self.session.shortlist.copy()
         self.swapped = False
         self.show_pair()
 
     def pair_ids(self):
         if not self.comparison:
             return None
-        pair = [
-            self.comparison.champion,
-            self.comparison.challenger or self.comparison.champion,
-        ]
-        return list(reversed(pair)) if self.swapped else pair
+        pair = [self.comparison.champion, self.comparison.challenger]
+        # A is the winner at completion; B is empty even if the pair was swapped.
+        return list(reversed(pair)) if self.swapped and pair[1] else pair
 
     def show_pair(self, *args):
         if not self.comparison:
             return
+        challenger = self.comparison.challenger
+        waiting = bool(challenger and challenger not in self.session.nodes)
         for i, node_id in enumerate(self.pair_ids()):
-            node = self.session.nodes[node_id]
-            self.views[i].load(node)
-            self.view_labels[i].setText("Hidden method" if self.blind.isChecked() else node.label)
+            if node_id in self.session.nodes:
+                node = self.session.nodes[node_id]
+                self.views[i].load(node)
+                self.view_labels[i].setText(
+                    "Hidden method" if self.blind.isChecked() else node.label
+                )
+            else:
+                complete = node_id is None
+                label = (
+                    "Complete!"
+                    if complete
+                    else "Review paused"
+                    if self.workspace.review_paused
+                    else "Generating next challenger…"
+                )
+                hint = (
+                    "Choose the winner as output, or use it as input for another round."
+                    if complete
+                    else "Press Prefer A/B to generate the next effect"
+                    if self.workspace.review_paused
+                    else self.workspace.pending.get(node_id, "Please wait")
+                )
+                self.views[i].clear_message(label, hint)
+                self.view_labels[i].setText("Review complete" if complete else "Next effect")
+                self.view_meta[i].clear()
+        for button in self.prefer_buttons:
+            button.setEnabled(
+                bool(challenger) and (not waiting or not self.workspace_busy(self.workspace.id))
+            )
         remaining = len(self.comparison.queue)
         self.compare_label.setText(
-            f"{remaining} challengers remaining"
+            "Generating the next effect. Your last choice is saved."
+            if waiting
+            else f"{remaining} comparisons remaining"
             if remaining
-            else "Favorite selected. Use as input, shortlist, or save it."
+            else "Complete — winner selected."
+            + (" Includes tied/skipped versions." if self.comparison.deferred else "")
         )
         self.session.selected = self.comparison.champion
         self.update_output_button()
@@ -1165,15 +1361,79 @@ class Window(QMainWindow):
             f"{node.path.suffix[1:].upper()} · {node.path.stat().st_size:,} bytes\n\n"
             + self.session.recipe(node.id)
         )
+        self.update_breadcrumbs(node.id)
+        if waiting:
+            self.prioritize_challenger(challenger)
+
+    def prioritize_challenger(self, pending):
+        if self.workspace.review_paused:
+            return
+        for request, context in list(self.queue):
+            if context.get("workspace") == self.workspace.id and context.get("pending") == pending:
+                self.queue.remove((request, context))
+                self.queue.appendleft((request, context))
+                QTimer.singleShot(0, self.next_job)
+                return
+        if (
+            self.current
+            and self.current[1].get("pending") == pending
+            and self.current[1].get("workspace") == self.workspace.id
+        ):
+            return
+        job = self.workspace.pending_jobs.get(pending)
+        if job:
+            Path(job[0]["target"]).unlink(missing_ok=True)
+            self.enqueue(*job)
+
+    def prepare_visible_review(self):
+        if self.comparison:
+            if self.workspace.review and self.comparison is not self.workspace.review:
+                others = [
+                    n
+                    for n in self.workspace.review.pool
+                    if n != self.comparison.champion and n not in self.comparison.queue
+                ]
+                self.comparison.pool = list(dict.fromkeys([*self.comparison.pool, *others]))
+                self.comparison.queue.extend(others)
+                self.comparison.exhaustive = True
+                self.workspace.review = self.comparison
+                key = self.workspace.review_key
+                if key and key[0] == self.session.input:
+                    self.session.comparisons[key] = self.comparison
+            return True
+        selected = self.session.selected
+        if selected and selected != self.session.input:
+            others = self.workspace.review.pool if self.workspace.review else self.round_results
+            self.comparison = Comparison(
+                self.session.input,
+                [selected, *[n for n in others if n not in (selected, self.session.input)]],
+                exhaustive=True,
+            )
+            self.comparison_baseline = self.session.shortlist.copy()
+            self.workspace.review = self.comparison
+            key = self.workspace.review_key
+            if key and key[0] == self.session.input:
+                self.session.comparisons[key] = self.comparison
+            return True
+        self.start_comparison()
+        return False
 
     def choose(self, choice):
-        if not self.comparison or not self.comparison.challenger:
+        self.workspace.review_paused = False
+        if not self.prepare_visible_review():
+            return
+        if not self.comparison.challenger:
+            self.show_pair()
+            return
+        if self.comparison.challenger not in self.session.nodes:
+            self.show_pair()
             return
         if choice in ("a", "b"):
             chosen = self.pair_ids()[0 if choice == "a" else 1]
             choice = "champion" if chosen == self.comparison.champion else "challenger"
         self.comparison.choose(choice)
         self.session.shortlist = self.comparison_baseline | self.comparison.shortlist
+        self.swapped = False
         self.show_pair()
         self.refresh_candidates()
 
@@ -1185,6 +1445,8 @@ class Window(QMainWindow):
             self.refresh_candidates()
 
     def swap(self):
+        if not self.prepare_visible_review():
+            return
         self.swapped = not self.swapped
         self.show_pair()
 
@@ -1377,6 +1639,12 @@ class Window(QMainWindow):
         failed = self.failed
         self.failed = []
         for request, context in failed:
+            pending = context.get("pending")
+            if pending and self.workspace.review:
+                if pending not in self.workspace.review.pool:
+                    self.workspace.review.pool.append(pending)
+                    self.workspace.review.queue.append(pending)
+                self.workspace.pending[pending] = context["label"]
             Path(request["target"]).unlink(missing_ok=True)
             self.enqueue(request, context)
 
@@ -1407,10 +1675,16 @@ class Window(QMainWindow):
             workspace = self.workspaces[key]
             if workspace.round_input in workspace.session.nodes:
                 workspace.session.rounds[workspace.round_input] = workspace.round_results.copy()
+            workspace.review_paused = True
             workspace.status = "Canceled · completed results kept"
             self.update_file(workspace)
         self.update_batch_controls()
-        self.status.setText("Canceled. Completed results are still available.")
+        if self.comparison and self.comparison.challenger:
+            for button in self.prefer_buttons:
+                button.setEnabled(True)
+        self.status.setText(
+            "Canceled. Completed results are still available; Prefer A/B resumes the next comparison."
+        )
 
     def closeEvent(self, event):
         self.cancel()
@@ -1431,8 +1705,9 @@ def main():
     app.setStyle("Fusion")
     window = Window()
     window.show()
-    if len(sys.argv) > 1:
-        window.load_images(sys.argv[1:])
+    paths = [p for p in sys.argv[1:] if not p.startswith("-psn_")]
+    if paths:
+        window.load_images(paths)
     return app.exec()
 
 

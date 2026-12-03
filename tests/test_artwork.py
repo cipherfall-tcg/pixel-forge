@@ -530,6 +530,26 @@ class ArtworkTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             artwork.parser().parse_args(["upscale", "input.png", "-o", "out", "--scale", "0"])
 
+    def test_qt_pixelpure_fractional_scaling_and_alpha_are_exact(self):
+        from pixel_forge import qt_render
+        from pixel_forge.pixel_svg import decode
+
+        image = self.fixture()
+        svg = artwork.pixel_perfect(image)
+        self.assertEqual(decode(svg).tobytes(), image.tobytes())
+        root = ET.fromstring(svg)
+        root.set("width", "17")
+        root.set("height", "13")
+        actual = qt_render.render(ET.tostring(root))
+        self.assertEqual(
+            actual.tobytes(), image.resize((17, 13), Image.Resampling.NEAREST).tobytes()
+        )
+        # Legacy SVGs get the same exact preview. General vectors retain their renderer.
+        del root.attrib["data-pixel-forge"]
+        self.assertEqual(decode(ET.tostring(root)).tobytes(), image.tobytes())
+        root.set("opacity", "0.5")
+        self.assertIsNone(decode(ET.tostring(root)))
+
 
 if __name__ == "__main__":
     unittest.main()

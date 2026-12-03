@@ -18,12 +18,20 @@ class MacBundleTests(unittest.TestCase):
         self.gui.write_text("gui")
         self.gui.chmod(0o755)
         self.info = self.app / "Contents/Info.plist"
-        self.write_info(CFBundleExecutable="pixel-forge-gui", LSBackgroundOnly=False)
+        resources = self.app / "Contents/Resources"
+        resources.mkdir()
+        (resources / "icon.icns").write_bytes(b"icns" + (8).to_bytes(4, "big"))
+        self.write_info(
+            CFBundleExecutable="pixel-forge-gui",
+            LSBackgroundOnly=False,
+            CFBundleIconFile="icon.icns",
+        )
 
     def tearDown(self):
         self.temp.cleanup()
 
     def write_info(self, **values):
+        values.setdefault("CFBundleIconFile", "icon.icns")
         self.info.write_bytes(plistlib.dumps(values))
 
     def test_rejects_cli_entry_point_and_background_mode(self):
@@ -38,6 +46,11 @@ class MacBundleTests(unittest.TestCase):
         self.write_info(CFBundleExecutable="pixel-forge-gui")
         self.gui.unlink()
         with self.assertRaisesRegex(RuntimeError, "missing"):
+            validate_bundle(self.app)
+
+    def test_bundle_requires_native_icon_resource(self):
+        (self.app / "Contents/Resources/icon.icns").unlink()
+        with self.assertRaisesRegex(RuntimeError, "icon is missing"):
             validate_bundle(self.app)
 
     def test_launch_services_requires_success_from_application(self):

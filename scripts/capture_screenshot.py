@@ -41,6 +41,25 @@ try:
     destination.parent.mkdir(exist_ok=True)
     assert window.grab().save(str(destination))
     print(destination)
+    # Demonstrate a branching chain and the completed review state in the guide.
+    window.select_node(
+        next(n for n in window.round_results if window.session.nodes[n].method == "pixelpure")
+    )
+    window.use_input()
+    window.set_effects(False)
+    window.method_checks["scale"].setChecked(True)
+    window.generate()
+    wait()
+    window.choose("b")
+    window.use_input()
+    window.set_effects(False)
+    window.method_checks["depixelization"].setChecked(True)
+    window.generate()
+    wait()
+    window.choose("b")
+    app.processEvents()
+    assert window.views[1].empty_title == "Complete!"
+    assert window.grab().save(str(destination.with_name("completed-chain.png")))
 finally:
     window.close()
     app.processEvents()

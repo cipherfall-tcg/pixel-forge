@@ -1,7 +1,9 @@
 """Cipherfall navy/cyan/magenta palette, matching mobile/src/constants/theme.ts."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import QApplication, QStyle, QStyledItemDelegate
 
 BACKGROUND = "#06070f"
@@ -14,6 +16,7 @@ MAGENTA = "#cc00ff"
 GOLD = "#ffbd2e"
 
 STYLE = """
+QPushButton#fileDropZone { border: 2px dashed #146577; background: #0b3546; padding: 10px; }
 QMainWindow, QWidget#workspace { background: #06070f; }
 QWidget { color: #d8eeff; }
 QMenuBar { background: #06070f; color: #9cb6d4; padding: 2px 8px; }
@@ -56,7 +59,7 @@ QGroupBox { background: #101c2d; border: 1px solid #2c3a4e; border-radius: 8px;
             margin-top: 15px; padding: 14px 10px 10px 10px; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
                   left: 12px; color: #9fb1c9; padding: 0px 5px; font-weight: 600; }
-QPushButton, QToolButton { background: #263347; border: 1px solid #36465e;
+QPushButton, QToolButton { font-size: 14pt; background: #263347; border: 1px solid #36465e;
     border-radius: 6px; padding: 8px 11px; color: #d8eeff; font-weight: 550; }
 QPushButton:hover, QToolButton:hover { background: #31425a; border-color: #536984; }
 QPushButton:pressed, QToolButton:pressed { background: #1c293a; }
@@ -67,6 +70,7 @@ QPushButton[tone="primary"], QToolButton#saveButton { background: #00e5ff; color
 QPushButton[tone="primary"]:hover, QToolButton#saveButton:hover { background: #8df8ff; border-color: #8df8ff; }
 QPushButton[tone="primary"]:disabled { background: #164351; color: #8aaeba; border-color: #164351; }
 QPushButton[tone="choice"] { background: #0b3546; color: #8df8ff; border-color: #146577; }
+QPushButton[tone="choice"]:disabled { background: #152433; color: #6d829c; border-color: #293b50; }
 QPushButton[tone="choice"]:hover { background: #104859; border-color: #00e5ff; }
 QPushButton[tone="quiet"], QToolButton[tone="quiet"] { background: transparent; border-color: transparent;
     color: #9cb6d4; font-weight: 400; padding: 6px 8px; }
@@ -74,10 +78,10 @@ QPushButton[tone="quiet"]:hover, QToolButton[tone="quiet"]:hover { background: #
 QPushButton[tone="quiet"]:disabled { color: #47576e; }
 QToolButton#saveButton::menu-button { border-left: 1px solid #087d95; width: 25px; }
 QToolButton#saveButton { padding-right: 30px; }
-QCheckBox { spacing: 8px; color: #b7d6ef; padding: 3px 0px; }
-QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #4a5e78;
+QCheckBox { font-size: 14pt; spacing: 8px; color: #b7d6ef; padding: 3px 0px; }
+QCheckBox::indicator { width: 20px; height: 20px; border: 1px solid #4a5e78;
                       border-radius: 4px; background: #080e19; }
-QCheckBox::indicator:checked { background: #00e5ff; border: 3px solid #0d5364; }
+QCheckBox::indicator:checked { background: #00e5ff; border: 1px solid #8df8ff; image: url("CHECK_IMAGE"); }
 QCheckBox::indicator:hover { border-color: #00e5ff; }
 QComboBox, QSpinBox, QDoubleSpinBox { background: #080e19; color: #d8eeff; border: 1px solid #35465f;
     border-radius: 5px; padding: 6px 8px; min-height: 18px; selection-background-color: #16546a; }
@@ -102,20 +106,7 @@ QToolTip { background: #263347; color: #d8eeff; border: 1px solid #526b86; paddi
 
 
 def logo():
-    pixmap = QPixmap(32, 32)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    for x, y, color in [
-        (4, 4, ACCENT),
-        (14, 4, ACCENT),
-        (4, 14, ACCENT),
-        (14, 14, MAGENTA),
-        (4, 24, MAGENTA),
-        (24, 4, MAGENTA),
-    ]:
-        painter.fillRect(x, y, 7, 7, QColor(color))
-    painter.end()
-    return QIcon(pixmap)
+    return QIcon(str(Path(__file__).with_name("assets") / "icon.png"))
 
 
 def apply(window):
@@ -149,7 +140,10 @@ def apply(window):
     palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#596c86"))
     palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor("#596c86"))
     app.setPalette(palette)
-    window.setStyleSheet(STYLE)
+    asset = (Path(__file__).with_name("assets") / "check.svg").as_posix()
+    window.setStyleSheet(STYLE.replace("CHECK_IMAGE", asset))
+    app.setWindowIcon(logo())
+    app.setDesktopFileName("org.cipherfall.pixel-forge")
     window.setWindowIcon(logo())
 
 

@@ -18,6 +18,12 @@ def validate_bundle(app):
     executable = app / "Contents/MacOS" / info["CFBundleExecutable"]
     if not executable.is_file() or not os.access(executable, os.X_OK):
         raise RuntimeError("The Finder GUI entry point is missing or is not executable")
+    icon = info.get("CFBundleIconFile", "")
+    if not icon or Path(icon).name != icon:
+        raise RuntimeError("Mac app must declare its application icon")
+    icon_path = app / "Contents/Resources" / icon
+    if not icon_path.is_file() or icon_path.read_bytes()[:4] != b"icns":
+        raise RuntimeError("Mac application icon is missing or invalid")
     return executable
 
 

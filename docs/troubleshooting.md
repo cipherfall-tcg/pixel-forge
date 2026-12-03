@@ -11,7 +11,9 @@ single executable out of its runtime folder.
   Ubuntu 24.04 is the tested baseline.
 - **Windows x64:** run `pixel-forge-gui.exe`; use `pixel-forge.exe` in a terminal.
 - **macOS:** open `Pixel Forge.app`. The adjacent `pixel-forge` shell launcher is
-  the CLI. Choose arm64 for Apple Silicon or x64 for an Intel Mac.
+  the CLI. Choose arm64 for Apple Silicon or x64 for an Intel Mac. Move the updated
+  **Pixel Forge.app** into **Applications** for its bundled pixel-art icon to appear
+  in Finder, the Dock, and Launchpad.
 
 Mac packages through v0.1.3 are not publisher-signed or notarized. Future tagged
 Mac releases require Developer ID signing and notarization after the maintainer

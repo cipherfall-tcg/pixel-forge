@@ -47,13 +47,16 @@ def main():
             window.load_image(str(source))
             wait()
             assert len(window.session.nodes) == 1, window.status.text()
+            assert not window.windowIcon().isNull(), "Bundled application icon missing"
+            assert not app.windowIcon().isNull(), "Application icon missing"
+            assert not window.views[1].scene().items(), "Original must not be duplicated in B"
             root = window.session.input
             window.generate()
             wait()
             assert len(window.round_results) == 12, window.status.text() + str(window.failed)
             assert not window.failed, str(window.failed)
             first = window.round_results.copy()
-            window.start_comparison()
+            assert window.comparison, "Comparison should start without a Start button"
             window.choose("b")
             window.choose("tie")
             window.undo()
@@ -108,6 +111,8 @@ def main():
                 ok=True,
                 methods=12,
                 branching=True,
+                automatic_review=True,
+                application_icon=True,
                 multi_file=True,
                 batch_export=True,
                 export=True,

@@ -61,6 +61,7 @@ def pixel_perfect(image):
             "height": str(height),
             "viewBox": f"0 0 {width} {height}",
             "shape-rendering": "crispEdges",
+            "data-pixel-forge": "pixelpure",
         },
     )
     for (r, g, b, alpha), rects in sorted(groups.items()):

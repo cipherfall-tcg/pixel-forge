@@ -9,6 +9,16 @@ _application = None
 
 def render(svg):
     global _application
+    import xml.etree.ElementTree as ET
+
+    from .pixel_svg import decode
+
+    pixels = decode(svg)
+    if pixels is not None:
+        root = ET.fromstring(svg)
+        size = tuple(max(1, round(float(root.attrib[k]))) for k in ("width", "height"))
+        return pixels.resize(size, Image.Resampling.NEAREST)
+
     from PySide6.QtCore import QByteArray, QRectF
     from PySide6.QtGui import QImage, QPainter
     from PySide6.QtSvg import QSvgRenderer
