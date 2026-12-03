@@ -94,7 +94,8 @@ with a new version (for example `0.1.4`). Do not move the existing v0.1.3 tag.
 
 For each Mac architecture, the tag job:
 
-1. Imports the certificate into an isolated temporary keychain, selects its
+1. Imports the certificate and SHA-256-pinned public Developer ID intermediates
+   from Apple into an isolated temporary keychain (without overriding root trust), selects its
    Developer ID Application identity matching Team ID, and stores a validated
    notarytool profile there. Raw `.p12`/`.p8` files are then removed.
 2. Supplies the identity to PyInstaller and explicitly signs nested Mach-O files,

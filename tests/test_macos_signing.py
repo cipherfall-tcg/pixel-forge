@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import io
 import json
 import os
 import plistlib
@@ -67,7 +68,11 @@ class MacSigningTests(unittest.TestCase):
                 output = "1) " + "A" * 40 + ' "Developer ID Application: Test (ABCDE12345)"'
             return subprocess.CompletedProcess(args, 0, output, "")
 
-        with patch.dict(os.environ, env), patch.object(signing, "command", side_effect=command):
+        with (
+            patch.dict(os.environ, env),
+            patch.object(signing, "command", side_effect=command),
+            patch.object(signing, "install_intermediates"),
+        ):
             signing.prepare()
             folder = signing.credential_folder()
             self.assertFalse((folder / "certificate.p12").exists())
@@ -82,6 +87,33 @@ class MacSigningTests(unittest.TestCase):
             signing.cleanup()
             self.assertFalse(folder.exists())
         self.assertTrue(any("delete-keychain" in args for args, _ in calls))
+
+    def test_intermediates_are_pinned_and_do_not_override_trust(self):
+        data = b"test public intermediate"
+        expected = hashlib.sha256(data).hexdigest()
+        with (
+            patch.object(signing, "INTERMEDIATE_CERTIFICATES", [("test.cer", expected)]),
+            patch.object(signing.urllib.request, "urlopen", return_value=io.BytesIO(data)),
+            patch.object(signing, "command") as run,
+        ):
+            signing.install_intermediates(self.folder, self.folder / "keychain")
+        run.assert_called_once_with(
+            [
+                "security",
+                "add-certificates",
+                "-k",
+                str(self.folder / "keychain"),
+                str(self.folder / "test.cer"),
+            ]
+        )
+        with (
+            patch.object(signing, "INTERMEDIATE_CERTIFICATES", [("test.cer", "wrong")]),
+            patch.object(signing.urllib.request, "urlopen", return_value=io.BytesIO(data)),
+            patch.object(signing, "command") as run,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                signing.install_intermediates(self.folder, self.folder / "keychain")
+            run.assert_not_called()
 
     def test_credential_errors_and_timeouts_never_expose_arguments(self):
         args = ["security", "import", "-P", "private-password"]
