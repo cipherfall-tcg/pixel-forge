@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
+
+- Split GUI and CLI release assets into eight independently usable downloads.
+- Removed the public CLI from GUI packages; GUI processing now uses a private worker.
+- Added separate CLI smoke tests, isolated archive checks, and independent Mac
+  signing/notarization records for both products on both architectures.
 
 - Added explicit checkbox checkmarks, balanced 12-point buttons and 11-point body text,
   centered Prefer buttons,

@@ -1,4 +1,4 @@
-"""Publish only after the complete four-platform package set is verified."""
+"""Publish only after the complete eight-package GUI/CLI set is verified."""
 
 import hashlib
 import json
@@ -7,6 +7,11 @@ import re
 import subprocess
 import tomllib
 from pathlib import Path
+
+try:
+    from .package_layout import archive_name, expected_archives
+except ImportError:
+    from package_layout import archive_name, expected_archives
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,11 +40,26 @@ def verify_macos_notarization(packages):
         ):
             raise RuntimeError(f"Missing or invalid Mac signing evidence: {package.name}")
         records[package.name] = record
-    if len(records) != 2:
-        raise RuntimeError("Both Mac architectures require notarization evidence")
+    if len(records) != 4:
+        raise RuntimeError("All four GUI/CLI Mac packages require notarization evidence")
     if len({record["team_id"] for record in records.values()}) != 1:
-        raise RuntimeError("Both Mac packages must be signed by the same Apple team")
+        raise RuntimeError("All Mac packages must be signed by the same Apple team")
     return records
+
+
+def download_table(tag):
+    base = f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'cipherfall-tcg/pixel-forge')}/releases/download/{tag}/"
+    rows = ["| Platform | Desktop app | Command line |", "| --- | --- | --- |"]
+    for label, target in [
+        ("Apple Silicon Mac", "macos-arm64"),
+        ("Intel Mac", "macos-x64"),
+        ("Windows x64", "windows-x64"),
+        ("Linux x64", "linux-x64"),
+    ]:
+        gui = base + archive_name(tag, "gui", target)
+        cli = base + archive_name(tag, "cli", target)
+        rows.append(f"| {label} | [Download GUI]({gui}) | [Download CLI]({cli}) |")
+    return "\n".join(rows)
 
 
 def main():
@@ -50,15 +70,7 @@ def main():
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", tag) or tag != "v" + version:
         raise RuntimeError("Invalid or mismatched release tag")
     folder = ROOT / "release-assets"
-    expected = [
-        f"pixel-forge-{tag}-{name}.{extension}"
-        for name, extension in [
-            ("linux-x64", "tar.gz"),
-            ("windows-x64", "zip"),
-            ("macos-arm64", "zip"),
-            ("macos-x64", "zip"),
-        ]
-    ]
+    expected = expected_archives(tag)
     files = [folder / name for name in expected]
     if not all(file.is_file() and file.stat().st_size > 0 for file in files):
         raise RuntimeError("Release package set is incomplete")
@@ -83,8 +95,14 @@ def main():
     notes.write_text(
         f"""# Cipherfall Pixel Forge {version}
 
-Native desktop GUI and chainable CLI. Download the archive for your OS and CPU,
-extract the whole folder, and run Pixel Forge. Python and Node are included.
+GUI and CLI are separate downloads. Choose `pixel-forge-gui-...` for the desktop
+app, or `pixel-forge-cli-...` for terminal commands, matching your OS and CPU.
+Each download is self-contained; Python and Node are included.
+
+{download_table(tag)}
+
+On Mac, GUI users open Pixel Forge.app. CLI users run the pixel-forge launcher
+beside Pixel Forge CLI.app. The GUI download does not include the command-line tool.
 
 All four native build jobs passed conversion tests, GUI interaction tests,
 frozen-runtime smoke tests and extracted-archive checks before publication.

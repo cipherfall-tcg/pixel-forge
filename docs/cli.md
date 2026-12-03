@@ -1,6 +1,10 @@
 # Command-line and Python guide
 
-The release archive includes `pixel-forge` (`pixel-forge.exe` on Windows).
+Download the separate **pixel-forge-cli-…** archive for your OS and CPU.
+It includes `pixel-forge` (`pixel-forge.exe` on Windows) and does not require the GUI.
+On Mac, keep the `pixel-forge` launcher beside **Pixel Forge CLI.app** and run
+`./pixel-forge --help` in Terminal. That background app bundle holds the signed,
+notarized CLI runtime; it is not the desktop GUI.
 From a source checkout, prefix examples with `uv run`.
 
 ```sh

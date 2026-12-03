@@ -1,6 +1,5 @@
 """Source and frozen-runtime smoke checks, including actual GUI worker launches."""
 
-import json
 import os
 import sys
 import tempfile
@@ -17,6 +16,7 @@ def main():
 
     from .gui import Window
     from .runtime import node_binary
+    from .smoke_result import emit
 
     app = QApplication.instance() or QApplication([])
     window = Window()
@@ -109,6 +109,7 @@ def main():
                 window.grab().save(screenshot)
             result = dict(
                 ok=True,
+                product="gui",
                 methods=12,
                 branching=True,
                 automatic_review=True,
@@ -118,7 +119,7 @@ def main():
                 export=True,
                 frozen=bool(getattr(sys, "frozen", False)),
             )
-            print(json.dumps(result), flush=True)
+            emit(result)
         return 0
     finally:
         window.close()

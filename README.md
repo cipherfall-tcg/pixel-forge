@@ -25,8 +25,14 @@ uv run pixel-forge-gui
 uv run pixel-forge --help
 ```
 
-Packaged downloads include the GUI, CLI, Node and conversion libraries. Extract
-the entire archive; keep the application and its runtime folder together.
+GUI and CLI are separate downloads for each OS/CPU:
+
+- **`pixel-forge-gui-…`**: desktop app, with no public CLI executable.
+- **`pixel-forge-cli-…`**: terminal commands, with no desktop GUI launcher.
+
+Each archive includes its own Python/Node runtime and conversion libraries.
+Extract the entire archive; keep each product and its runtime files together.
+Both Mac products are signed and notarized in release builds.
 
 ## CLI quick start
 

@@ -52,12 +52,17 @@ uv run python scripts/check_bundle.py
 
 `build.py` downloads the official platform-specific Node archive and verifies its
 SHA-256 against Node's published SHASUMS256.txt. It builds the two native launchers
-with PyInstaller, collects runtime libraries and dependency notices, and tests
-the packaged GUI/CLI before producing a release archive. `check_bundle.py` extracts
-that archive into a separate folder, including spaces in its path, and runs the
-frozen worker smoke test again. On macOS, both checks validate the Info.plist
-GUI entry point and foreground flags, then launch the app through Launch Services
-(`open`), collecting and verifying the launched app’s smoke-test result. Do not cross-compile these binaries.
+with PyInstaller, collects runtime libraries and dependency notices, and creates
+independent GUI and CLI distributions. The GUI uses a private JSON worker executable,
+not the public CLI. Windows/Linux keep the worker inside `_internal`; Mac keeps it
+inside the GUI app. The CLI has no GUI launcher or private worker. `check_bundle.py` extracts
+each archive into its own separate folder, including spaces in its path, checks
+that no other product's executable is present, and runs that product's frozen smoke
+test. The GUI exercises real worker jobs; the CLI exercises every conversion method
+and public commands with no desktop app import. Mac GUI checks validate the
+Info.plist GUI entry point and foreground flags, then launch through Launch Services
+(`open`), verifying a result file from the windowed app. CLI checks validate its
+separate bundle entry point and exercise the shell launcher. Do not cross-compile these binaries.
 
 The build targets are Linux x64 (Ubuntu 24.04), Windows x64 (Windows Server 2022
 runner), macOS arm64 and macOS x64 (macOS 15 runners). Other OS versions are not
@@ -88,7 +93,8 @@ credentials block a tagged release; unsigned Mac releases are no longer allowed.
 2. Commit and push, then create and push `vVERSION` (for example `v0.1.0`).
 3. The four native jobs rebuild and verify that tag. The publishing job waits for
    all of them. Mac packages must also have valid notarization evidence tied to
-   their exact archive hashes. It verifies the four expected archive names, creates
+   their exact archive hashes. It verifies all eight expected archive names (GUI and
+   CLI for each platform), creates
    checksums and release metadata, uploads them to a draft release, checks the
    uploaded names, then publishes.
 4. A suffix such as `-rc.1` marks a prerelease. The tag must match package metadata.
@@ -98,10 +104,23 @@ on the still-draft release, but the publisher refuses to overwrite a published
 release. Use a new version for corrections after publication. The release job
 alone has contents-write permission; it uses GitHub's scoped job token.
 
-Each archive contains GUI/CLI launchers, a shared runtime, guides, examples,
+Each archive contains one product, its independent runtime, product guide, examples,
 LICENSE, dependency notices and build-info.json. Releases also include
 SHA256SUMS.txt and release-info.json. GitHub supplies the tag's project-source
 archives. See THIRD_PARTY.md for upstream corresponding-source locations.
+
+## Release asset layout
+
+Each platform job emits two archives named `pixel-forge-gui-vVERSION-PLATFORM-CPU`
+and `pixel-forge-cli-vVERSION-PLATFORM-CPU` (ZIP for Mac/Windows, tar.gz for Linux).
+There are eight downloads per release, plus checksums and release metadata.
+
+Mac GUI packages contain **Pixel Forge.app** and its guide/notices. Mac CLI packages
+contain the **pixel-forge** shell launcher and **Pixel Forge CLI.app**, a background
+runtime bundle used for signing and ticket stapling. Its bundle identifier is
+`org.cipherfall.pixel-forge.cli`; the desktop app retains its existing identifier.
+Both app bundles are signed, smoke-tested, notarized, stapled and verified separately.
+No published combined archive is replaced retroactively.
 
 ## Hands-on acceptance checklist
 

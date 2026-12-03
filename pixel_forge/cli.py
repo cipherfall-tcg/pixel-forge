@@ -12,8 +12,8 @@ def main():
         from .worker import main as worker_main
 
         return worker_main()
-    if args == ["--self-test"]:
-        from .smoke import main as smoke_main
+    if args[:1] == ["--self-test"]:
+        from .cli_smoke import main as smoke_main
 
         return smoke_main()
     if args == ["--version"]:

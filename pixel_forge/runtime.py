@@ -17,9 +17,11 @@ def node_binary():
 
 def worker_command():
     if getattr(sys, "frozen", False):
-        # GUI and console launchers share the same onedir runtime.
-        console = Path(sys.executable).with_name(
-            "pixel-forge.exe" if sys.platform == "win32" else "pixel-forge"
-        )
-        return [str(console), "--internal-worker"]
-    return [sys.executable, "-m", "pixel_forge.cli", "--internal-worker"]
+        if sys.platform == "darwin":
+            worker = Path(sys.executable).with_name("pixel-forge-worker")
+        else:
+            worker = root() / (
+                "pixel-forge-worker.exe" if sys.platform == "win32" else "pixel-forge-worker"
+            )
+        return [str(worker)]
+    return [sys.executable, "-m", "pixel_forge.worker"]

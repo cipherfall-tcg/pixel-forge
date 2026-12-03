@@ -2,7 +2,7 @@
 
 ## Release packages
 
-Download the archive matching both OS and CPU from GitHub Releases. Verify its
+Choose the **GUI** or **CLI** archive matching both OS and CPU from GitHub Releases. Verify its
 SHA-256 against SHA256SUMS.txt if needed. Extract the whole archive; do not move a
 single executable out of its runtime folder.
 
@@ -10,8 +10,9 @@ single executable out of its runtime folder.
   A desktop display and the platform's normal graphics libraries are required.
   Ubuntu 24.04 is the tested baseline.
 - **Windows x64:** run `pixel-forge-gui.exe`; use `pixel-forge.exe` in a terminal.
-- **macOS:** open `Pixel Forge.app`. The adjacent `pixel-forge` shell launcher is
-  the CLI. Choose arm64 for Apple Silicon or x64 for an Intel Mac. Move the updated
+- **macOS GUI:** open `Pixel Forge.app`. The `pixel-forge` shell launcher is
+  included only in the separate CLI download, beside **Pixel Forge CLI.app**.
+  Keep that launcher and its CLI runtime app together. Choose arm64 for Apple Silicon or x64 for an Intel Mac. Move the updated
   **Pixel Forge.app** into **Applications** for its bundled pixel-art icon to appear
   in Finder, the Dock, and Launchpad.
 
@@ -26,7 +27,8 @@ For legacy unsigned Mac packages, consult your OS's normal app-approval process;
 do not globally disable security protections. Managed computers may require an
 administrator's approval.
 
-Python and Node are bundled. Source installations instead require the documented
+GUI and CLI downloads are independently usable. The GUI includes an internal
+processing worker, not a public command-line tool. Python and Node are bundled. Source installations instead require the documented
 Python/Node setup and `npm ci --ignore-scripts`.
 
 ## Mac app exits immediately when opened from Finder

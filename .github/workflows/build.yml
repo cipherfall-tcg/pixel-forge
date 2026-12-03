@@ -60,10 +60,12 @@ jobs:
         run: uv run python -m unittest discover -s tests -v
       - name: Verify documented CLI examples
         run: uv run python scripts/verify_examples.py
-      - name: Source application smoke test
+      - name: Source CLI smoke test
+        run: uv run pixel-forge --self-test
+      - name: Source GUI smoke test
         env:
           PIXEL_FORGE_SCREENSHOT: gui-screenshot.png
-        run: uv run pixel-forge --self-test
+        run: uv run pixel-forge-gui --self-test
       - name: Prepare Mac release signing
         if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
@@ -74,9 +76,9 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: uv run python scripts/macos_signing.py prepare
-      - name: Build native package and smoke-test frozen GUI and workers
+      - name: Build separate GUI and CLI packages and smoke-test each
         run: uv run python scripts/build.py
-      - name: Verify extracted release archive
+      - name: Verify both extracted downloads independently
         run: uv run python scripts/check_bundle.py
       - name: Remove Mac signing credentials
         if: always() && runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -96,7 +98,7 @@ jobs:
           path: |
             gui-screenshot.png
             dist/bundle-check.json
-            dist/macos-notarization.json
+            dist/macos-*-notarization.json
             dist/notary-log.json
             dist/signing-preflight.json
           if-no-files-found: warn

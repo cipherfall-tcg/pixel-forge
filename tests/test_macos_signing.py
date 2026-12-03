@@ -287,24 +287,25 @@ class MacSigningTests(unittest.TestCase):
 
     def test_publisher_requires_both_architectures_and_exact_archive_hashes(self):
         packages = []
-        for arch in ("arm64", "x64"):
-            archive = self.folder / f"pixel-forge-v0.2.0-macos-{arch}.zip"
-            archive.write_bytes(b"package " + arch.encode())
-            signing.archive_evidence(
-                archive,
-                dict(
-                    id="accepted",
-                    status="Accepted",
-                    team_id="ABCDE12345",
-                    stapled=True,
-                    signature_verified=True,
-                    gatekeeper_verified=True,
-                ),
-            )
-            packages.append(archive)
-        self.assertEqual(len(verify_macos_notarization(packages)), 2)
-        with self.assertRaisesRegex(RuntimeError, "Both Mac architectures"):
-            verify_macos_notarization(packages[:1])
+        for product in ("gui", "cli"):
+            for arch in ("arm64", "x64"):
+                archive = self.folder / f"pixel-forge-{product}-v0.2.0-macos-{arch}.zip"
+                archive.write_bytes(b"package " + arch.encode())
+                signing.archive_evidence(
+                    archive,
+                    dict(
+                        id="accepted",
+                        status="Accepted",
+                        team_id="ABCDE12345",
+                        stapled=True,
+                        signature_verified=True,
+                        gatekeeper_verified=True,
+                    ),
+                )
+                packages.append(archive)
+        self.assertEqual(len(verify_macos_notarization(packages)), 4)
+        with self.assertRaisesRegex(RuntimeError, "All four"):
+            verify_macos_notarization(packages[:2])
         packages[0].write_bytes(b"changed after verification")
         with self.assertRaisesRegex(RuntimeError, "invalid Mac signing evidence"):
             verify_macos_notarization(packages)

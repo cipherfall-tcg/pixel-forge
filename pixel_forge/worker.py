@@ -79,3 +79,7 @@ def main():
     except Exception as exc:
         print(json.dumps(dict(ok=False, error=str(exc))), flush=True)
         return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

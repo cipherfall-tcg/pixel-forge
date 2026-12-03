@@ -1,5 +1,9 @@
 # GUI guide
 
+Download the **pixel-forge-gui-…** archive for your OS/CPU. On Mac, open
+**Pixel Forge.app**; on Windows run **pixel-forge-gui.exe**; on Linux run
+**pixel-forge-gui**. The CLI is an independent download and is not required.
+
 ![Pixel Forge workspace](screenshots/workspace.png)
 
 The workspace uses Cipherfall’s navy, cyan, magenta, and gold palette. Cyan marks

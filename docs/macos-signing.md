@@ -1,7 +1,7 @@
 # Mac signing and notarization setup
 
 Mac release tags now require Developer ID signing and Apple notarization for
-both arm64 and x64. Normal main/PR builds remain unsigned development artifacts.
+both arm64 and x64, separately for GUI and CLI. Normal main/PR builds remain unsigned development artifacts.
 Existing v0.1.3 and earlier downloads remain unsigned; this change does not alter
 published packages. The first notarized release requires the setup below and a
 new version/tag after its signed packages pass verification.
@@ -98,7 +98,8 @@ it does not contain private keys, subject names, passwords, or the Team ID value
 After configuration, follow [the release procedure](development.md#publish-a-release)
 with a new version (for example `0.1.4`). Do not move the existing v0.1.3 tag.
 
-For each Mac architecture, the tag job:
+For each Mac architecture, the tag job builds and independently verifies both
+**Pixel Forge.app** (GUI) and **Pixel Forge CLI.app** (CLI runtime):
 
 1. Imports the certificate and SHA-256-pinned public Developer ID intermediates
    from Apple into an isolated temporary keychain (without overriding root trust), selects its
@@ -108,9 +109,9 @@ For each Mac architecture, the tag job:
    including Node, Python, Qt libraries, and plugins, before the outer app.
    Signatures use hardened runtime and secure timestamps. Executables allow
    Node JIT and Python/libffi executable memory; library validation remains enabled.
-3. Validates the GUI bundle entry point and foreground mode, and runs the full
-   frozen app/worker smoke test after signing. Also launches through Launch Services
-   (`open`), verifying the launched app’s smoke-test output.
+3. Runs each product’s frozen smoke test after signing. GUI checks validate its
+   foreground entry point and launch through Launch Services (`open`); CLI checks
+   validate its background runtime bundle and shell launcher.
 4. Submits an app ZIP with `xcrun notarytool`, waiting up to 20 minutes for
    **Accepted**. Rejections and timeouts fail the release; there is no unsigned fallback.
 5. Staples the ticket to the `.app`, validates it, and checks the Developer ID
@@ -120,7 +121,7 @@ For each Mac architecture, the tag job:
 7. Removes the temporary keychain and restores the keychain search list in an
    always-run cleanup step, including when earlier steps fail.
 
-The publisher requires notarization evidence for both Mac packages, matching
+The publisher requires notarization evidence for all four Mac packages, matching
 Apple Team IDs and SHA-256 hashes of the exact distribution ZIPs. It records the
 submission IDs, verification results, and hashes in `release-info.json`. Signing
 and notarization diagnostics are included in the workflow evidence artifact.

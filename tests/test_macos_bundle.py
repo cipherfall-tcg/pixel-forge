@@ -66,3 +66,19 @@ class MacBundleTests(unittest.TestCase):
         with patch("scripts.macos_bundle.subprocess.run"):
             with self.assertRaisesRegex(RuntimeError, "did not finish"):
                 check_finder_launch(self.app)
+
+    def test_cli_bundle_validates_its_own_background_entry_point(self):
+        cli = self.gui.with_name("pixel-forge")
+        self.gui.rename(cli)
+        self.write_info(CFBundleExecutable="pixel-forge", LSBackgroundOnly=True)
+        self.assertEqual(validate_bundle(self.app, "cli"), cli)
+        with self.assertRaisesRegex(RuntimeError, "Finder must launch"):
+            validate_bundle(self.app, "gui")
+
+    def test_windowed_finder_launch_can_report_through_a_file(self):
+        def launch(args, **kwargs):
+            result = Path(args[args.index("--smoke-result-file") + 1])
+            result.write_text(json.dumps(dict(ok=True, frozen=True, product="gui")))
+
+        with patch("scripts.macos_bundle.subprocess.run", side_effect=launch):
+            self.assertTrue(check_finder_launch(self.app)["ok"])

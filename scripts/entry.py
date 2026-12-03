@@ -1,10 +1,5 @@
-"""Shared PyInstaller entrypoint for GUI and console executables."""
+"""Frozen desktop entry point; contains no command-line dispatch."""
 
-import sys
-from pathlib import Path
+from pixel_forge.gui import main
 
-if "gui" in Path(sys.executable).stem.lower():
-    from pixel_forge.gui import main
-else:
-    from pixel_forge.cli import main
 raise SystemExit(main())
