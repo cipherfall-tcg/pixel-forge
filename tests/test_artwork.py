@@ -185,8 +185,8 @@ class ArtworkTests(unittest.TestCase):
     def test_jpeg_input_extensions_and_lossless_nearest_output(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            for extension in (".jpg", ".jpeg", ".JPG", ".JPEG"):
-                case = folder / extension[1:]
+            for index, extension in enumerate((".jpg", ".jpeg", ".JPG", ".JPEG")):
+                case = folder / f"{index}-{extension[1:]}"
                 case.mkdir()
                 source = case / ("original" + extension)
                 self.fixture().convert("RGB").save(source, format="JPEG")
@@ -248,7 +248,8 @@ class ArtworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "curves.svg"
             source.write_text(
-                '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" viewBox="0 0 20 10"><path fill="#abcdef" d="M0 0 C1 2 8 9 20 10 Z"/></svg>'
+                '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" viewBox="0 0 20 10"><path fill="#abcdef" d="M0 0 C1 2 8 9 20 10 Z"/></svg>',
+                encoding="utf-8",
             )
             original = ET.fromstring(source.read_bytes())
             result = artwork.scale(source, factor=1.25)
@@ -328,21 +329,21 @@ class ArtworkTests(unittest.TestCase):
         import json
 
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "original <test>.png"
+            source = Path(directory) / "original & test.png"
             self.fixture().save(source)
             original_bytes = source.read_bytes()
             gallery = artwork.compare(source, factor=2)
-            report = json.loads((gallery.parent / "comparison.json").read_text())
+            report = json.loads((gallery.parent / "comparison.json").read_text(encoding="utf-8"))
             self.assertEqual(len(report["versions"]), 18)
             self.assertEqual(report["failures"], [])
             self.assertEqual(report["preview_size"], [12, 10])
-            self.assertIn("original &lt;test&gt;.png", gallery.read_text())
+            self.assertIn("original &amp; test.png", gallery.read_text(encoding="utf-8"))
             for version in report["versions"]:
                 self.assertTrue((gallery.parent / version["file"]).is_file())
                 with Image.open(gallery.parent / version["preview"]) as image:
                     self.assertEqual(image.size, (12, 10))
             self.assertTrue(
-                (gallery.parent / "original <test>.pixelpure.nnup.smooth.svg").is_file()
+                (gallery.parent / "original & test.pixelpure.nnup.smooth.svg").is_file()
             )
             self.assertEqual(source.read_bytes(), original_bytes)
             with self.assertRaises(ValueError):
@@ -368,10 +369,10 @@ class ArtworkTests(unittest.TestCase):
             self.assertEqual(status, 1)
             gallery = Path(stream.getvalue().strip())
             self.assertTrue(gallery.is_file())
-            report = json.loads((gallery.parent / "comparison.json").read_text())
+            report = json.loads((gallery.parent / "comparison.json").read_text(encoding="utf-8"))
             self.assertEqual(len(report["versions"]), 12)
             self.assertEqual(len(report["failures"]), 6)
-            self.assertIn("tracer unavailable", gallery.read_text())
+            self.assertIn("tracer unavailable", gallery.read_text(encoding="utf-8"))
             with (
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaises(SystemExit),

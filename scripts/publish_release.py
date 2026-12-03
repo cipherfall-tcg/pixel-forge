@@ -17,7 +17,9 @@ def gh(*args, check=True):
 
 def main():
     tag = os.environ["GITHUB_REF_NAME"]
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", tag) or tag != "v" + version:
         raise RuntimeError("Invalid or mismatched release tag")
     folder = ROOT / "release-assets"
@@ -34,16 +36,19 @@ def main():
     if not all(file.is_file() and file.stat().st_size > 0 for file in files):
         raise RuntimeError("Release package set is incomplete")
     (folder / "SHA256SUMS.txt").write_text(
-        "".join(hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n" for p in files)
+        "".join(hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n" for p in files),
+        encoding="utf-8",
     )
     (folder / "release-info.json").write_text(
         json.dumps(
             dict(version=version, commit=os.environ["GITHUB_SHA"], packages=expected),
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
     notes = folder / "release-notes.md"
-    notes.write_text(f"""# Cipherfall Pixel Forge {version}
+    notes.write_text(
+        f"""# Cipherfall Pixel Forge {version}
 
 Native desktop GUI and chainable CLI. Download the archive for your OS and CPU,
 extract the whole folder, and run Pixel Forge. Python and Node are included.
@@ -58,7 +63,9 @@ frozen-runtime smoke tests and extracted-archive checks before publication.
 Initial packages are unsigned. SHA256SUMS.txt lists the package checksums.
 Commit: `{os.environ["GITHUB_SHA"]}`. License: GNU AGPL-3.0-or-later;
 third-party components retain their own licenses and source availability notices.
-""")
+""",
+        encoding="utf-8",
+    )
     existing = gh("release", "view", tag, "--json", "isDraft", check=False)
     if existing.returncode == 0:
         if not json.loads(existing.stdout)["isDraft"]:

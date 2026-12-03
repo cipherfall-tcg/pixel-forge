@@ -112,6 +112,73 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(w.queue)
         self.assertEqual(len(w.session.nodes), 1)
 
+    def test_drag_drop_png_export_and_failure_retry(self):
+        from PySide6.QtCore import QMimeData, QPointF, QUrl
+        from PySide6.QtGui import QDropEvent
+        from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+        w = self.window
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(self.source))])
+        event = QDropEvent(
+            QPointF(10, 10),
+            Qt.DropAction.CopyAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            w.dropEvent(event)
+        wait_for_idle(w)
+        self.assertEqual(len(w.session.nodes), 1)
+        exported = Path(self.folder.name) / "preview.png"
+        with (
+            patch.object(QInputDialog, "getInt", return_value=(24, True)),
+            patch.object(QFileDialog, "getSaveFileName", return_value=(str(exported), "PNG")),
+        ):
+            w.export_png()
+        wait_for_idle(w)
+        with Image.open(exported) as image:
+            self.assertEqual(image.size, (24, 20))
+        node = w.session.nodes[w.session.input]
+        request = dict(
+            kind="convert",
+            method="not-a-method",
+            source=str(node.path),
+            target=str(Path(self.folder.name) / "retry.svg"),
+            params={},
+            preview=str(Path(self.folder.name) / "retry.png"),
+        )
+        context = dict(
+            kind="convert",
+            label="Retry test",
+            method="pixelpure",
+            parent=node.id,
+            params={},
+            cache="retry-test",
+        )
+        w.enqueue(request, context)
+        wait_for_idle(w)
+        self.assertEqual(len(w.failed), 1)
+        request["method"] = "pixelpure"
+        w.retry()
+        wait_for_idle(w)
+        self.assertEqual(w.failed, [])
+        self.assertIn("retry-test", w.session.cache)
+
+    def test_oversized_candidates_are_not_queued(self):
+        from PySide6.QtWidgets import QMessageBox
+
+        w = self.window
+        w.session.nodes[w.session.input].size = (10000, 10000)
+        for method, checkbox in w.method_checks.items():
+            checkbox.setChecked(method == "hq4x")
+        with patch.object(QMessageBox, "information") as message:
+            w.generate()
+        self.assertTrue(message.called)
+        self.assertFalse(w.queue)
+        self.assertFalse(w.round_results)
+
     def test_full_method_round(self):
         w = self.window
         w.generate()

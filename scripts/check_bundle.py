@@ -47,7 +47,9 @@ def main():
         assert record["frozen"]
         record["archive"] = archive.name
         record["sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
-        (ROOT / "dist/bundle-check.json").write_text(json.dumps(record, indent=2) + "\n")
+        (ROOT / "dist/bundle-check.json").write_text(
+            json.dumps(record, indent=2) + "\n", encoding="utf-8"
+        )
         print(json.dumps(record))
 
 

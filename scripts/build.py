@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def build():
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
     from pixel_forge import __version__
 
     if __version__ != version:
@@ -48,7 +50,8 @@ def build():
         shutil.copytree(ROOT / "dist/Pixel Forge.app", stage / "Pixel Forge.app", symlinks=True)
         launcher = stage / "pixel-forge"
         launcher.write_text(
-            '#!/bin/sh\nexec "$(dirname "$0")/Pixel Forge.app/Contents/MacOS/pixel-forge" "$@"\n'
+            '#!/bin/sh\nexec "$(dirname "$0")/Pixel Forge.app/Contents/MacOS/pixel-forge" "$@"\n',
+            encoding="utf-8",
         )
         launcher.chmod(0o755)
         cli = stage / "Pixel Forge.app/Contents/MacOS/pixel-forge"
@@ -88,7 +91,8 @@ def build():
                 dependencies=versions,
             ),
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PIXEL_FORGE_RENDERER="qt")
     subprocess.run([str(cli), "--version"], env=env, check=True)

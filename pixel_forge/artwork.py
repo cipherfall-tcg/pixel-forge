@@ -569,7 +569,7 @@ def compare(input_file, output_directory=None, *, factor=4, overwrite=False):
         versions=rows,
         failures=failures,
     )
-    (folder / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
+    (folder / "comparison.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     options = "".join(
         f'<option value="{i}">{html.escape(row["label"])}</option>' for i, row in enumerate(rows)
     )
@@ -595,7 +595,7 @@ The original uses nearest-neighbor display enlargement. Plain scaling and pixelp
 <h2>Conversion errors ({len(failures)})</h2><ul>{errors}</ul>
 <script>const files={data};function update(side){{const file=files[document.getElementById(side).value];document.getElementById(side+'-img').src=file;document.getElementById(side+'-link').href=file;}}for(const side of ['left','right']){{document.getElementById(side).onchange=()=>update(side);}}document.getElementById('right').value=String(Math.min(2,files.length-1));update('left');update('right');document.getElementById('background').onchange=e=>document.querySelectorAll('img').forEach(img=>img.style.background=e.target.value);</script>"""
     gallery = folder / "index.html"
-    gallery.write_text(page)
+    gallery.write_text(page, encoding="utf-8")
     return gallery
 
 
@@ -628,7 +628,7 @@ def compare_command(args, cli):
         try:
             gallery = compare(source, folder, factor=args.scale, overwrite=args.overwrite)
             print(gallery)
-            report = json.loads((folder / "comparison.json").read_text())
+            report = json.loads((folder / "comparison.json").read_text(encoding="utf-8"))
             for failure in report["failures"]:
                 failed = True
                 print(

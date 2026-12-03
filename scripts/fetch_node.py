@@ -41,7 +41,7 @@ def fetch(root):
                 raise RuntimeError("Node archive missing " + name)
             (target / Path(name).name).write_bytes(stream.read())
         (target / "node").chmod(0o755)
-    (target / "VERSION").write_text(VERSION + "\n")
+    (target / "VERSION").write_text(VERSION + "\n", encoding="utf-8")
     return target
 
 
