@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4-rc.1
 
 - Fixed Finder launching the command-line executable instead of the GUI. Explicitly
   set the GUI bundle entry point and foreground mode, and added Launch Services
