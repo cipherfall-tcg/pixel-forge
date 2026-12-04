@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Split native packaging into individually visible fetch, compile, stage, sign,
+  smoke-test, notarize, Finder-launch and archive steps for GUI and CLI.
+- Added stage timing/status summaries and per-attempt diagnostic artifacts.
+
 ## 0.1.5
 
 - Organized File/Edit/View/Process/Compare/Help menus with shared export actions,

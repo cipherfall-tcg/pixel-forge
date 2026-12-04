@@ -130,3 +130,21 @@ zoom/pan, native save dialog, transparency export, and shutdown. Check macOS
 Finder launch and Windows Explorer launch in particular. Record which checks
 were automated and which were actually performed manually; do not call a runner
 smoke test a human desktop acceptance test.
+
+## Tracing native builds
+
+GitHub Actions lists runtime fetching, compilation, and each product's preparation,
+signing, smoke test, notarization/stapling/Gatekeeper check, Finder launch, and
+archive creation as separate steps. Signing/notarization run only for Mac release
+tags. The extracted-archive verification remains a final independent check.
+
+Each stage prints START/PASSED/FAILED with elapsed time, appends a structured
+record to `dist/build-stages.jsonl`, and adds a line to the job summary. Diagnostic
+artifacts include the run attempt number so retry evidence does not collide.
+
+`python scripts/build.py` still runs the complete local pipeline. Individual
+stages can be run in order, for example `python scripts/build.py fetch`,
+`python scripts/build.py compile`, then `python scripts/build.py stage --product gui`
+and `python scripts/build.py smoke --product gui`. Signing and notarization stages
+require the same prepared release environment as the full build; archiving a Mac
+release requires Accepted notarization evidence.

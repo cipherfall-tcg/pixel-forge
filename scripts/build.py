@@ -1,5 +1,6 @@
 """Build independently usable GUI and CLI distributions on the target platform."""
 
+import argparse
 import json
 import os
 import platform
@@ -7,21 +8,35 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import tomllib
 from importlib import metadata
 from pathlib import Path
 
-from fetch_node import fetch
-from macos_bundle import check_finder_launch, validate_bundle
-from macos_signing import (
-    archive_evidence,
-    notarize_app,
-    sign_app,
-    signing_environment,
-    signing_required,
-)
-from package_layout import PRODUCTS, app_name, archive_name, check_layout, executable
-from package_smoke import run_smoke
+try:
+    from .fetch_node import fetch
+    from .macos_bundle import check_finder_launch, validate_bundle
+    from .macos_signing import (
+        archive_evidence,
+        notarize_app,
+        sign_app,
+        signing_environment,
+        signing_required,
+    )
+    from .package_layout import PRODUCTS, app_name, archive_name, check_layout, executable
+    from .package_smoke import run_smoke
+except ImportError:
+    from fetch_node import fetch
+    from macos_bundle import check_finder_launch, validate_bundle
+    from macos_signing import (
+        archive_evidence,
+        notarize_app,
+        sign_app,
+        signing_environment,
+        signing_required,
+    )
+    from package_layout import PRODUCTS, app_name, archive_name, check_layout, executable
+    from package_smoke import run_smoke
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -111,7 +126,7 @@ def pack(stage, archive, system):
         shutil.make_archive(str(archive).removesuffix(".zip"), "zip", stage.parent, stage.name)
 
 
-def build():
+def context():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
         "version"
     ]
@@ -126,10 +141,27 @@ def build():
         raise RuntimeError("Release tag does not match project version")
     system = {"Linux": "linux", "Windows": "windows", "Darwin": "macos"}[platform.system()]
     architecture = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
-    signed_release = signing_required(system)
-    if signed_release:
+    return version, system, architecture
+
+
+def paths(product):
+    version, system, architecture = context()
+    filename = archive_name("v" + version, product, system + "-" + architecture)
+    stage = ROOT / "dist" / filename.removesuffix(".tar.gz").removesuffix(".zip")
+    return stage, ROOT / "dist/releases" / filename
+
+
+def fetch_runtime():
+    _, system, _ = context()
+    if signing_required(system):
         signing_environment()
     fetch(ROOT)
+
+
+def compile_apps():
+    _, system, _ = context()
+    if signing_required(system):
+        signing_environment()
     subprocess.run(
         [
             sys.executable,
@@ -143,62 +175,150 @@ def build():
         check=True,
     )
     releases = ROOT / "dist/releases"
-    # Avoid mixing stale combined packages or other versions into this build.
     if releases.exists():
         shutil.rmtree(releases)
     releases.mkdir()
+    for product in PRODUCTS:
+        (ROOT / f"dist/macos-{product}-notarization.json").unlink(missing_ok=True)
+
+
+def stage_product(product):
+    version, system, _ = context()
+    stage, _ = paths(product)
+    if stage.exists():
+        shutil.rmtree(stage)
+    if system == "macos":
+        stage.mkdir()
+        shutil.copytree(ROOT / "dist" / app_name(product), stage / app_name(product), symlinks=True)
+        if product == "cli":
+            launcher = stage / "pixel-forge"
+            launcher.write_text(
+                '#!/bin/sh\nexec "$(dirname "$0")/Pixel Forge CLI.app/Contents/MacOS/pixel-forge" "$@"\n',
+                encoding="utf-8",
+            )
+            launcher.chmod(0o755)
+    else:
+        shutil.copytree(
+            ROOT / "dist" / ("PixelForgeGUI" if product == "gui" else "PixelForgeCLI"),
+            stage,
+            symlinks=True,
+        )
+        if product == "gui":
+            worker_name = "pixel-forge-worker" + (".exe" if system == "windows" else "")
+            shutil.move(stage / worker_name, stage / "_internal" / worker_name)
+    add_documentation(stage, product, system, version)
+    check_layout(stage, product, system)
+    if system == "macos":
+        validate_bundle(stage / app_name(product), product)
+
+
+def sign_product(product):
+    _, system, _ = context()
+    if signing_required(system):
+        stage, _ = paths(product)
+        sign_app(stage / app_name(product))
+
+
+def smoke_product(product):
+    _, system, _ = context()
+    stage, _ = paths(product)
+    run_smoke(executable(stage, product, system), product)
+    if system == "macos" and product == "cli":
+        subprocess.run([str(stage / "pixel-forge"), "--version"], check=True, timeout=30)
+
+
+def notarize_product(product):
+    _, system, _ = context()
+    if signing_required(system):
+        stage, _ = paths(product)
+        notarize_app(stage / app_name(product), ROOT / f"dist/macos-{product}-notarization.json")
+
+
+def finder_product(product):
+    _, system, _ = context()
+    if system == "macos" and product == "gui":
+        stage, _ = paths(product)
+        check_finder_launch(stage / app_name(product))
+
+
+def archive_product(product):
+    _, system, _ = context()
+    stage, archive = paths(product)
+    notarization = None
+    if signing_required(system):
+        notarization = json.loads((ROOT / f"dist/macos-{product}-notarization.json").read_text())
+        if notarization.get("status") != "Accepted":
+            raise RuntimeError("Notarization must be accepted before archiving")
+    pack(stage, archive, system)
+    if notarization:
+        archive_evidence(archive, notarization)
+    print(str(archive), flush=True)
+    return archive
+
+
+PRODUCT_STEPS = {
+    "stage": stage_product,
+    "sign": sign_product,
+    "smoke": smoke_product,
+    "notarize": notarize_product,
+    "finder": finder_product,
+    "archive": archive_product,
+}
+
+
+def run_step(name, operation, product=None):
+    started = time.monotonic()
+    print(f"START {name}" + (f" [{product}]" if product else ""), flush=True)
+    status = "failed"
+    try:
+        result = operation(product) if product else operation()
+        status = "passed"
+        return result
+    finally:
+        duration = round(time.monotonic() - started, 2)
+        record = dict(step=name, product=product, status=status, duration_seconds=duration)
+        folder = ROOT / "dist"
+        folder.mkdir(exist_ok=True)
+        with (folder / "build-stages.jsonl").open("a", encoding="utf-8") as output:
+            output.write(json.dumps(record) + "\n")
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as output:
+                output.write(
+                    f"- **{name}{' / ' + product.upper() if product else ''}**: {status} ({duration:.2f}s)\n"
+                )
+        print(f"{status.upper()} {name} ({duration:.2f}s)", flush=True)
+
+
+def build():
+    run_step("fetch", fetch_runtime)
+    run_step("compile", compile_apps)
     archives = []
     for product in PRODUCTS:
-        filename = archive_name("v" + version, product, system + "-" + architecture)
-        stage = ROOT / "dist" / filename.removesuffix(".tar.gz").removesuffix(".zip")
-        if stage.exists():
-            shutil.rmtree(stage)
-        if system == "macos":
-            stage.mkdir()
-            shutil.copytree(
-                ROOT / "dist" / app_name(product), stage / app_name(product), symlinks=True
-            )
-            if product == "cli":
-                launcher = stage / "pixel-forge"
-                launcher.write_text(
-                    '#!/bin/sh\nexec "$(dirname "$0")/Pixel Forge CLI.app/Contents/MacOS/pixel-forge" "$@"\n',
-                    encoding="utf-8",
-                )
-                launcher.chmod(0o755)
-        else:
-            shutil.copytree(
-                ROOT / "dist" / ("PixelForgeGUI" if product == "gui" else "PixelForgeCLI"),
-                stage,
-                symlinks=True,
-            )
-            if product == "gui":
-                worker_name = "pixel-forge-worker" + (".exe" if system == "windows" else "")
-                shutil.move(stage / worker_name, stage / "_internal" / worker_name)
-        add_documentation(stage, product, system, version)
-        check_layout(stage, product, system)
-        app = stage / app_name(product)
-        if system == "macos":
-            validate_bundle(app, product)
-        if signed_release:
-            print(f"Signing {product.upper()} app", flush=True)
-            sign_app(app)
-        run_smoke(executable(stage, product, system), product)
-        if system == "macos" and product == "cli":
-            subprocess.run([str(stage / "pixel-forge"), "--version"], check=True, timeout=30)
-        notarization = None
-        if signed_release:
-            print(f"Submitting {product.upper()} app to Apple for notarization", flush=True)
-            notarization = notarize_app(app, ROOT / f"dist/macos-{product}-notarization.json")
-        if system == "macos" and product == "gui":
-            check_finder_launch(app)
-        archive = releases / filename
-        pack(stage, archive, system)
-        if notarization:
-            archive_evidence(archive, notarization)
-        archives.append(archive)
-        print(str(archive), flush=True)
+        for name, operation in PRODUCT_STEPS.items():
+            result = run_step(name, operation, product)
+            if name == "archive":
+                archives.append(result)
     return archives
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "step", nargs="?", default="all", choices=["all", "fetch", "compile", *PRODUCT_STEPS]
+    )
+    parser.add_argument("--product", choices=PRODUCTS)
+    args = parser.parse_args()
+    if args.step in PRODUCT_STEPS and not args.product:
+        parser.error("--product is required for a product step")
+    if args.step not in PRODUCT_STEPS and args.product:
+        parser.error("--product is only valid for a product step")
+    if args.step == "all":
+        return build()
+    if args.step in ("fetch", "compile"):
+        return run_step(args.step, {"fetch": fetch_runtime, "compile": compile_apps}[args.step])
+    return run_step(args.step, PRODUCT_STEPS[args.step], args.product)
+
+
 if __name__ == "__main__":
-    build()
+    main()

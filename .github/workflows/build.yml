@@ -76,8 +76,37 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: uv run python scripts/macos_signing.py prepare
-      - name: Build separate GUI and CLI packages and smoke-test each
-        run: uv run python scripts/build.py
+      - name: Fetch and verify bundled Node runtime
+        run: uv run python scripts/build.py fetch
+      - name: Compile GUI, private worker and CLI runtimes
+        run: uv run python scripts/build.py compile
+      - name: Prepare GUI package, documentation and licenses
+        run: uv run python scripts/build.py stage --product gui
+      - name: Sign GUI with Developer ID
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/build.py sign --product gui
+      - name: Smoke-test packaged GUI
+        run: uv run python scripts/build.py smoke --product gui
+      - name: Notarize GUI with Apple, staple ticket and verify Gatekeeper
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/build.py notarize --product gui
+      - name: Verify GUI Finder launch
+        if: runner.os == 'macOS'
+        run: uv run python scripts/build.py finder --product gui
+      - name: Create GUI release archive and signing evidence
+        run: uv run python scripts/build.py archive --product gui
+      - name: Prepare CLI package, documentation and licenses
+        run: uv run python scripts/build.py stage --product cli
+      - name: Sign CLI with Developer ID
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/build.py sign --product cli
+      - name: Smoke-test packaged CLI
+        run: uv run python scripts/build.py smoke --product cli
+      - name: Notarize CLI with Apple, staple ticket and verify Gatekeeper
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/build.py notarize --product cli
+      - name: Create CLI release archive and signing evidence
+        run: uv run python scripts/build.py archive --product cli
       - name: Verify both extracted downloads independently
         run: uv run python scripts/check_bundle.py
       - name: Remove Mac signing credentials
@@ -94,10 +123,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: evidence-${{ inputs.target }}
+          name: evidence-${{ inputs.target }}-attempt-${{ github.run_attempt }}
           path: |
             gui-screenshot.png
             dist/bundle-check.json
+            dist/build-stages.jsonl
             dist/macos-*-notarization.json
             dist/notary-log.json
             dist/signing-preflight.json
