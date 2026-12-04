@@ -41,11 +41,10 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSpinBox,
+    QSlider,
     QSplitter,
     QToolButton,
     QTreeWidget,
@@ -60,6 +59,7 @@ from .model import Comparison, Node, Session, Workspace, unique_path
 from .pixel_svg import decode as decode_pixel_svg
 from .runtime import worker_command
 from .theme import ACCENT, BACKGROUND, MUTED, TEXT
+from .widgets import AnimatedProgressBar
 
 
 class ImageView(QGraphicsView):
@@ -218,6 +218,9 @@ class Window(QMainWindow):
         self.jobs_total = 0
         self.jobs_done = 0
         self._build()
+        from .update_ui import UpdateController
+
+        self.updates = UpdateController(self)
         app = QApplication.instance()
         if app.platformName() != "offscreen" and app.primaryScreen():
             bounds = app.primaryScreen().availableGeometry()
@@ -316,11 +319,86 @@ class Window(QMainWindow):
                 widget.setProperty("tone", tone)
             return widget
 
-        open_action = QAction("Add images…", self)
-        open_action.setShortcut(QKeySequence.StandardKey.Open)
-        open_action.triggered.connect(self.open_dialog)
-        self.menuBar().addMenu("File").addAction(open_action)
-        toolbar = self.addToolBar("Workspace")
+        self.command_actions = {}
+        self.menus = {
+            name: self.menuBar().addMenu(name)
+            for name in ("File", "Edit", "View", "Process", "Compare", "Help")
+        }
+        self.help_menu = self.menus["Help"]
+
+        def command(menu, key, text, callback, shortcut=None):
+            action = QAction(text, self)
+            if shortcut:
+                action.setShortcut(shortcut)
+            action.triggered.connect(callback)
+            self.menus[menu].addAction(action)
+            self.command_actions[key] = action
+            return action
+
+        open_action = command(
+            "File", "open", "Open images…", self.open_dialog, QKeySequence.StandardKey.Open
+        )
+        self.menus["File"].addSeparator()
+        export_action = command(
+            "File", "export", "Export selected image…", self.save_image, "Ctrl+E"
+        )
+        command("File", "png", "Export selected as PNG…", self.export_png, "Ctrl+Shift+E")
+        command("File", "shortlist_export", "Export shortlist…", self.export_shortlist)
+        batch_exports = self.menus["File"].addMenu("Batch export")
+        for key, title, callback in [
+            ("batch_export", "Export chosen results for checked files…", self.save_chosen_outputs),
+            (
+                "batch_shortlists",
+                "Export shortlists for checked files…",
+                self.export_batch_shortlists,
+            ),
+        ]:
+            action = QAction(title, self)
+            action.triggered.connect(callback)
+            batch_exports.addAction(action)
+            self.command_actions[key] = action
+        self.menus["File"].addSeparator()
+        command("File", "close", "Close image", self.remove_file, QKeySequence.StandardKey.Close)
+        command("File", "close_all", "Close all images", self.clear_files)
+        self.menus["File"].addSeparator()
+        command("File", "quit", "Quit Pixel Forge", self.close, QKeySequence.StandardKey.Quit)
+        command("Edit", "undo", "Undo comparison", self.undo, QKeySequence.StandardKey.Undo)
+        self.menus["Edit"].addSeparator()
+        command("Edit", "recipe", "Copy processing recipe", self.copy_recipe, "Ctrl+Shift+C")
+        command("Edit", "shortlist", "Add to shortlist", self.toggle_shortlist)
+        fit_action = command("View", "fit", "Fit to window", self.fit_views, "Ctrl+0")
+        actual_action = command("View", "actual", "Actual size (100%)", self.native_views, "Ctrl+1")
+        command(
+            "Process",
+            "generate",
+            "Generate effects for current image",
+            self.generate,
+            "Ctrl+Return",
+        )
+        command("Process", "batch", "Generate effects for checked images", self.generate_batch)
+        self.menus["Process"].addSeparator()
+        command("Process", "use_input", "Use selected as next input", self.use_input)
+        command("Process", "retry", "Retry failed effects", self.retry)
+        command("Process", "cancel", "Cancel processing", self.cancel)
+        for key, title, callback, shortcut in [
+            ("prefer_a", "Prefer A", lambda: self.choose("a"), "A"),
+            ("prefer_b", "Prefer B", lambda: self.choose("b"), "B"),
+            ("tie", "Tie", lambda: self.choose("tie"), "T"),
+            ("skip", "Skip", lambda: self.choose("skip"), "S"),
+            ("swap", "Swap A/B", self.swap, None),
+        ]:
+            command("Compare", key, title, callback, shortcut)
+        self.menus["Compare"].addSeparator()
+        command("Compare", "original", "Compare with original", self.compare_original)
+        command("Compare", "previous", "Compare with previous step", self.compare_previous)
+        self.menus["Compare"].addSeparator()
+        self.blind = command("Compare", "blind", "Hide method labels", self.show_pair)
+        self.blind.setCheckable(True)
+        command("Help", "about", "About Pixel Forge", self.about)
+        for menu in self.menus.values():
+            menu.aboutToShow.connect(self.update_commands)
+
+        toolbar = self.addToolBar("Main toolbar")
         toolbar.setMovable(False)
         toolbar.setFloatable(False)
         mark = QLabel()
@@ -330,25 +408,14 @@ class Window(QMainWindow):
         toolbar.addSeparator()
         toolbar.addAction(open_action)
         toolbar.widgetForAction(open_action).setObjectName("openImageButton")
+        toolbar.addAction(export_action)
         toolbar.addSeparator()
-        for title, callback in [
-            ("Fit", self.fit_views),
-            ("1:1 pixels", self.native_views),
-            ("Original", self.compare_original),
-            ("Previous step", self.compare_previous),
-        ]:
-            action = toolbar.addAction(title)
-            action.triggered.connect(callback)
-        toolbar.addSeparator()
+        toolbar.addAction(fit_action)
+        toolbar.addAction(actual_action)
         self.background = QComboBox()
         self.background.setToolTip("Preview background — does not change exported images")
         self.background.addItems(["Black", "White", "Gray", "Checkerboard"])
         self.background.currentTextChanged.connect(self.change_background)
-        toolbar.addWidget(self.background)
-        self.blind = QCheckBox("Hide A/B labels")
-        self.blind.setToolTip("Hide method names in the two comparison panes")
-        self.blind.toggled.connect(self.show_pair)
-        toolbar.addWidget(self.blind)
 
         splitter = QSplitter()
         splitter.setObjectName("workspace")
@@ -376,8 +443,8 @@ class Window(QMainWindow):
         self.files.itemChanged.connect(self.update_batch_controls)
         left_layout.addWidget(self.files, 1)
         file_actions = QHBoxLayout()
-        self.remove_button = button("Remove", self.remove_file, "quiet")
-        self.clear_button = button("Clear", self.clear_files, "quiet")
+        self.remove_button = button("Close image", self.remove_file, "quiet")
+        self.clear_button = button("Close all", self.clear_files, "quiet")
         file_actions.addWidget(self.remove_button)
         file_actions.addWidget(self.clear_button)
         left_layout.addLayout(file_actions)
@@ -410,6 +477,8 @@ class Window(QMainWindow):
         title_row = QHBoxLayout()
         title_row.addWidget(label("Compare & refine", "heading"))
         title_row.addStretch()
+        title_row.addWidget(label("Background", "muted"))
+        title_row.addWidget(self.background)
         middle_layout.addLayout(title_row)
         self.input_label = label("Add images in the Files panel to begin", name="inputName")
         self.input_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -437,6 +506,7 @@ class Window(QMainWindow):
         for index, view in enumerate(self.views):
             panel = QWidget()
             panel.setObjectName("previewCard")
+            panel.setProperty("side", "a" if index == 0 else "b")
             layout = QVBoxLayout(panel)
             layout.setContentsMargins(10, 10, 10, 10)
             layout.setSpacing(10)
@@ -459,6 +529,7 @@ class Window(QMainWindow):
                 lambda checked=False, i=index: self.choose("a" if i == 0 else "b"),
                 "choice",
             )
+            prefer.setProperty("side", "a" if index == 0 else "b")
             self.prefer_buttons.append(prefer)
             layout.addWidget(prefer, 0, Qt.AlignmentFlag.AlignHCenter)
             self.pair_split.addWidget(panel)
@@ -507,6 +578,15 @@ class Window(QMainWindow):
         self.candidates.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.candidates.currentItemChanged.connect(self.select_candidate)
         middle_layout.addWidget(self.candidates, 3)
+        selection_actions = QHBoxLayout()
+        selection_actions.addWidget(label("Selected variant", "muted"))
+        self.use_input_button = button("Use as next input", self.use_input)
+        self.use_input_button.setToolTip("Start the next effect chain from this variant")
+        selection_actions.addWidget(self.use_input_button)
+        self.favorite_button = button("Add to shortlist", self.toggle_shortlist, "quiet")
+        selection_actions.addWidget(self.favorite_button)
+        selection_actions.addStretch()
+        middle_layout.addLayout(selection_actions)
         splitter.addWidget(middle)
 
         right = QWidget()
@@ -516,12 +596,13 @@ class Window(QMainWindow):
         right_layout.setContentsMargins(16, 20, 16, 14)
         right_layout.setSpacing(7)
         right_layout.addWidget(label("PROCESS", "eyebrow"))
-        right_layout.addWidget(label("Effects & output", "section"))
+        right_layout.addWidget(label("Effects", "section"))
         config = QWidget()
         config_layout = QVBoxLayout(config)
         config_layout.setContentsMargins(0, 0, 0, 0)
         config_layout.setSpacing(10)
-        settings = QGroupBox("Output settings")
+        settings = QGroupBox("Effect settings")
+        settings.setObjectName("outputSettings")
         form = QFormLayout(settings)
         self.factor = QDoubleSpinBox()
         self.factor.setRange(0.1, 16)
@@ -545,12 +626,15 @@ class Window(QMainWindow):
             ("SCALING", ["scale", "nearest_neighbor", "bicubic", "lanczos"]),
             ("PIXEL ART", ["scale2x", "scale4x", "hq2x", "hq4x", "xbrz"]),
         ]:
+            accent = {"VECTOR": "cyan", "SCALING": "magenta", "PIXEL ART": "gold"}[heading]
             group_label = label(heading, "eyebrow")
+            group_label.setProperty("accent", accent)
             group_label.setContentsMargins(0, 9, 0, 3)
             effect_layout.addWidget(group_label)
             for method_id in methods:
                 method = next(m for m in METHODS if m.id == method_id)
                 checkbox = QCheckBox(method.label)
+                checkbox.setProperty("accent", accent)
                 checkbox.setChecked(True)
                 self.method_checks[method.id] = checkbox
                 effect_layout.addWidget(checkbox)
@@ -564,10 +648,23 @@ class Window(QMainWindow):
         advanced = QWidget()
         advanced_form = QFormLayout(advanced)
         advanced_form.setContentsMargins(0, 3, 0, 3)
-        self.limit = QSpinBox()
+        self.limit = QSlider(Qt.Orientation.Horizontal)
+        self.limit.setObjectName("megapixelLimit")
         self.limit.setRange(1, 128)
         self.limit.setValue(16)
-        advanced_form.addRow("Limit (MP)", self.limit)
+        self.limit.setPageStep(8)
+        self.limit.setAccessibleName("Maximum output megapixels")
+        self.limit.setToolTip("Maximum output size: 1–128 megapixels. Arrow keys adjust by 1 MP.")
+        self.limit_value = label("16 MP")
+        self.limit_value.setMinimumWidth(58)
+        self.limit_value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.limit.valueChanged.connect(lambda value: self.limit_value.setText(f"{value} MP"))
+        limit_row = QWidget()
+        limit_layout = QHBoxLayout(limit_row)
+        limit_layout.setContentsMargins(0, 0, 0, 0)
+        limit_layout.addWidget(self.limit, 1)
+        limit_layout.addWidget(self.limit_value)
+        advanced_form.addRow("Limit (MP)", limit_row)
         self.preset = QComboBox()
         self.preset.addItems(["detail", "soft"])
         advanced_form.addRow("Trace preset", self.preset)
@@ -591,46 +688,32 @@ class Window(QMainWindow):
         self.generate_button = button("Generate effects", self.generate, "primary")
         right_layout.addWidget(self.generate_button)
         self.batch_button = button("Generate for selected files (0)", self.generate_batch)
+        self.batch_button.setObjectName("batchGenerate")
         self.batch_button.setEnabled(False)
         right_layout.addWidget(self.batch_button)
-        self.progress = QProgressBar()
-        self.progress.setTextVisible(False)
+        self.progress = AnimatedProgressBar()
         self.progress.setValue(0)
         right_layout.addWidget(self.progress)
-        self.cancel_button = button("Cancel pending work", self.cancel, "quiet")
+        self.cancel_button = button("Cancel processing", self.cancel, "quiet")
         self.cancel_button.setEnabled(False)
         right_layout.addWidget(self.cancel_button)
         right_layout.addSpacing(2)
-        right_layout.addWidget(label("SELECTION", "eyebrow"))
-        right_layout.addWidget(button("Use selected as input", self.use_input))
-        self.choose_output_button = button("Choose as output", self.choose_output)
-        output_row = QHBoxLayout()
-        output_row.addWidget(self.choose_output_button, 1)
-        favorite = button("★", self.toggle_shortlist, "quiet")
-        favorite.setToolTip("Add or remove the selected version from the shortlist")
-        output_row.addWidget(favorite)
-        right_layout.addLayout(output_row)
-
-        save_action = QAction("Save image…", self)
-        save_action.triggered.connect(self.save_image)
+        right_layout.addWidget(label("EXPORT", "eyebrow"))
+        self.choose_output_button = button("Set as batch export result", self.choose_output)
+        self.choose_output_button.setObjectName("chooseOutput")
+        self.choose_output_button.setToolTip("Remember the selected variant for batch export")
+        right_layout.addWidget(self.choose_output_button)
         self.save_button = QToolButton()
         self.save_button.setObjectName("saveButton")
-        self.save_button.setDefaultAction(save_action)
+        self.save_button.setDefaultAction(export_action)
         self.save_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.save_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.save_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         save_menu = QMenu(self.save_button)
-        for title, callback in [
-            ("Export PNG…", self.export_png),
-            ("Export shortlist…", self.export_shortlist),
-            ("Save chosen outputs for selected files…", self.save_chosen_outputs),
-            ("Export shortlists for selected files…", self.export_batch_shortlists),
-            ("Shortlist selected ★", self.toggle_shortlist),
-            ("Copy processing recipe", self.copy_recipe),
-            ("Retry failed methods", self.retry),
-        ]:
-            action = save_menu.addAction(title)
-            action.triggered.connect(callback)
+        for key in ("export", "png", "shortlist_export"):
+            save_menu.addAction(self.command_actions[key])
+        save_menu.addSeparator()
+        save_menu.addMenu(batch_exports)
         self.save_button.setMenu(save_menu)
         right_layout.addWidget(self.save_button)
         self.status = label(
@@ -640,19 +723,51 @@ class Window(QMainWindow):
         right_layout.addWidget(self.status)
         splitter.addWidget(right)
         splitter.setSizes([220, 920, 300])
-        for key, callback in [
-            ("A", lambda: self.choose("a")),
-            ("B", lambda: self.choose("b")),
-            ("T", lambda: self.choose("tie")),
-            ("S", lambda: self.choose("skip")),
-            ("Ctrl+Z", self.undo),
-        ]:
-            action = QAction(self)
-            action.setShortcut(key)
-            action.triggered.connect(callback)
-            self.addAction(action)
         self.change_background("Black")
         self.update_batch_controls()
+
+    def about(self):
+        QMessageBox.about(
+            self,
+            "About Pixel Forge",
+            f"Pixel Forge {__version__}\nCipherfall artwork conversion and comparison studio.\n"
+            "AGPL-3.0-or-later · Copyright 2026 Cipherfall",
+        )
+
+    def update_commands(self):
+        if not hasattr(self, "generate_button"):
+            return
+        selected = self.session.selected in self.session.nodes
+        busy = bool(self.process or self.queue)
+        for key in ("export", "png", "recipe", "shortlist", "use_input", "original"):
+            self.command_actions[key].setEnabled(selected)
+        self.command_actions["previous"].setEnabled(
+            selected and bool(self.session.nodes[self.session.selected].parent)
+        )
+        for key, widget in (
+            ("generate", self.generate_button),
+            ("batch", self.batch_button),
+            ("cancel", self.cancel_button),
+            ("close", self.remove_button),
+            ("close_all", self.clear_button),
+        ):
+            self.command_actions[key].setEnabled(widget.isEnabled())
+        for key in ("batch_export", "batch_shortlists"):
+            self.command_actions[key].setEnabled(bool(self.selected_workspaces()) and not busy)
+        self.command_actions["shortlist_export"].setEnabled(bool(self.session.shortlist))
+        self.command_actions["retry"].setEnabled(bool(self.failed) and not busy)
+        self.command_actions["undo"].setEnabled(bool(self.comparison and self.comparison.history))
+        for key in ("tie", "skip", "swap"):
+            self.command_actions[key].setEnabled(selected)
+        for key, button in zip(("prefer_a", "prefer_b"), self.prefer_buttons):
+            self.command_actions[key].setEnabled(button.isEnabled())
+        shortlisted = self.session.selected in self.session.shortlist
+        text = "Remove from shortlist" if shortlisted else "Add to shortlist"
+        self.command_actions["shortlist"].setText(text)
+        self.favorite_button.setText(text)
+        self.favorite_button.setEnabled(selected)
+        self.use_input_button.setEnabled(selected)
+        self.choose_output_button.setEnabled(selected)
 
     def set_effects(self, checked):
         for checkbox in self.method_checks.values():
@@ -733,7 +848,7 @@ class Window(QMainWindow):
 
     def update_batch_controls(self, *args):
         count = len(self.selected_workspaces())
-        self.batch_button.setText(f"Generate for selected files ({count})")
+        self.batch_button.setText(f"Generate for checked images ({count})")
         busy = bool(self.process or self.queue)
         self.batch_button.setEnabled(bool(count) and not busy)
         self.generate_button.setEnabled(bool(self.session.input) and not busy)
@@ -745,6 +860,7 @@ class Window(QMainWindow):
             self.workspace.id in self.workspaces and not self.workspace_busy(self.workspace.id)
         )
         self.clear_button.setEnabled(bool(self.workspaces) and not busy)
+        self.update_commands()
 
     def update_file(self, workspace):
         from PySide6.QtGui import QIcon
@@ -877,6 +993,7 @@ class Window(QMainWindow):
         self.jobs_total += 1
         self.progress.setRange(0, self.jobs_total)
         self.progress.setValue(self.jobs_done)
+        self.progress.set_active(True)
         workspace = self.workspaces[context["workspace"]]
         workspace.status = "Queued"
         self.update_file(workspace)
@@ -890,6 +1007,7 @@ class Window(QMainWindow):
         if self.process:
             return
         if not self.queue:
+            self.progress.set_active(False)
             self.update_batch_controls()
             return
         request, context = self.queue.popleft()
@@ -1064,6 +1182,7 @@ class Window(QMainWindow):
                 for button in self.prefer_buttons:
                     button.setEnabled(True)
             self.update_breadcrumbs(node_id)
+        self.update_commands()
 
     def update_breadcrumbs(self, node_id=None):
         while self.breadcrumbs.count():
@@ -1262,6 +1381,7 @@ class Window(QMainWindow):
         return skipped
 
     def refresh_candidates(self):
+        self.update_commands()
         from PySide6.QtGui import QIcon
 
         self.candidates.blockSignals(True)
@@ -1499,7 +1619,10 @@ class Window(QMainWindow):
         chosen = (
             self.workspace.chosen == self.session.selected and self.workspace.chosen is not None
         )
-        self.choose_output_button.setText("Chosen output ✓" if chosen else "Choose as output")
+        self.choose_output_button.setText(
+            "Batch export result ✓" if chosen else "Set as batch export result"
+        )
+        self.update_commands()
 
     def choose_output(self):
         if self.session.selected:
@@ -1564,7 +1687,7 @@ class Window(QMainWindow):
             return
         target, _ = QFileDialog.getSaveFileName(
             self,
-            "Save selected image",
+            "Export selected image",
             node.path.name,
             f"{node.path.suffix[1:].upper()} (*{node.path.suffix})",
         )
@@ -1649,6 +1772,7 @@ class Window(QMainWindow):
             self.enqueue(request, context)
 
     def cancel(self):
+        self.progress.set_active(False)
         affected = {c["workspace"] for _, c in self.queue}
         if self.current:
             affected.add(self.current[1]["workspace"])
@@ -1687,6 +1811,15 @@ class Window(QMainWindow):
         )
 
     def closeEvent(self, event):
+        if self.updates.busy:
+            QMessageBox.information(
+                self,
+                "Update in progress",
+                "Wait for the update check or download to finish before closing Pixel Forge.",
+            )
+            event.ignore()
+            return
+        self.updates.cleanup()
         self.cancel()
         for workspace in self.workspaces.values():
             workspace.temp.cleanup()
@@ -1696,6 +1829,11 @@ class Window(QMainWindow):
 
 
 def main():
+    if "--update-probe" in sys.argv:
+        from .smoke_result import emit
+
+        emit(dict(product="gui", version=__version__, frozen=bool(getattr(sys, "frozen", False))))
+        return 0
     if "--self-test" in sys.argv:
         from .smoke import main as smoke_main
 

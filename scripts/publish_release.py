@@ -91,9 +91,19 @@ def main():
         ),
         encoding="utf-8",
     )
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    marker = "## " + version + "\n"
+    if marker not in changelog:
+        raise RuntimeError("Release version is missing from CHANGELOG.md")
+    changes = changelog.split(marker, 1)[1].split("\n## ", 1)[0].strip()
     notes = folder / "release-notes.md"
     notes.write_text(
         f"""# Cipherfall Pixel Forge {version}
+
+{changes}
+
+Existing installations need one manual GUI download to receive the updater.
+Future stable releases can be checked, downloaded, and installed from Help → Check for updates.
 
 GUI and CLI are separate downloads. Choose `pixel-forge-gui-...` for the desktop
 app, or `pixel-forge-cli-...` for terminal commands, matching your OS and CPU.

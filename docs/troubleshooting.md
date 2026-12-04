@@ -70,3 +70,18 @@ Include app version, OS/CPU, method, scale/settings, and the error text. A small
 synthetic reproduction is preferable to confidential artwork. Do not post secrets
 or private card images to a public issue. Build metadata and algorithm versions
 are included in the archive's build-info.json.
+
+## An app update did not install
+
+Download and verification errors leave the current installation untouched. Check
+your network connection and free disk space, then retry from Help → Check for
+updates. Keep the packaged app in a writable, dedicated installation directory;
+Mac users should move the app out of Downloads translocation or a disk image and
+into Applications. Close any other Pixel Forge instances before installing.
+
+Installation keeps a uniquely named `.previous-…` backup beside the app. If the
+app cannot reopen, rename the new installation out of the way and restore that
+backup to the original name. The `.pixel-forge-update-…/install.log` file beside
+the installation records installer errors. Once the new version works, old
+backups and update staging folders can be deleted. Downloads can also be
+installed manually from the GitHub release page.

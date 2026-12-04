@@ -48,6 +48,76 @@ class GuiTests(unittest.TestCase):
         app.processEvents()
         self.folder.cleanup()
 
+    def test_standard_menus_share_export_actions_and_keep_commands_in_context(self):
+        w = self.window
+        self.assertEqual(
+            [a.text() for a in w.menuBar().actions()],
+            ["File", "Edit", "View", "Process", "Compare", "Help"],
+        )
+        self.assertIn(w.updates.menu_action, w.help_menu.actions())
+        exports = w.save_button.menu().actions()
+        self.assertIn(w.command_actions["export"], exports)
+        self.assertIn(w.command_actions["png"], exports)
+        self.assertNotIn(w.command_actions["recipe"], exports)
+        self.assertNotIn(w.command_actions["retry"], exports)
+        self.assertIn(w.command_actions["retry"], w.menus["Process"].actions())
+        self.assertIn(w.command_actions["recipe"], w.menus["Edit"].actions())
+        self.assertEqual(w.command_actions["export"].shortcut().toString(), "Ctrl+E")
+        self.assertTrue(w.command_actions["export"].isEnabled())
+        w.command_actions["shortlist"].trigger()
+        self.assertIn(w.session.selected, w.session.shortlist)
+        self.assertEqual(w.favorite_button.text(), "Remove from shortlist")
+        self.assertEqual(w.command_actions["shortlist"].text(), "Remove from shortlist")
+        self.assertTrue(w.command_actions["shortlist_export"].isEnabled())
+        target = Path(self.folder.name) / "menu-export.png"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "PNG")):
+            w.command_actions["export"].trigger()
+        self.assertTrue(target.is_file())
+
+    def test_menu_commands_disable_when_no_image_is_open(self):
+        w = self.window
+        w.clear_files()
+        for key in (
+            "export",
+            "png",
+            "generate",
+            "batch",
+            "recipe",
+            "shortlist",
+            "use_input",
+            "close",
+            "close_all",
+            "batch_export",
+            "prefer_a",
+            "prefer_b",
+        ):
+            self.assertFalse(w.command_actions[key].isEnabled(), key)
+        self.assertTrue(w.command_actions["open"].isEnabled())
+        self.assertTrue(w.command_actions["quit"].isEnabled())
+        self.assertFalse(w.use_input_button.isEnabled())
+        self.assertFalse(w.favorite_button.isEnabled())
+
+    def test_megapixel_slider_clamps_input_and_progress_animates(self):
+        w = self.window
+        self.assertEqual(w.limit.value(), 16)
+        w.limit.setValue(999)
+        self.assertEqual(w.limit.value(), 128)
+        self.assertEqual(w.limit_value.text(), "128 MP")
+        w.limit.setValue(-10)
+        self.assertEqual(w.limit.value(), 1)
+        self.assertEqual(w.limit_value.text(), "1 MP")
+        self.assertTrue(w.progress.isTextVisible())
+        w.progress.setRange(0, 4)
+        w.progress.setValue(1)
+        w.progress.set_active(True)
+        self.assertIn("25%", w.progress.text())
+        before = w.progress.phase
+        QTest.qWait(100)
+        self.assertNotEqual(w.progress.phase, before)
+        w.cancel()
+        self.assertFalse(w.progress.timer.isActive())
+        self.assertIn("25%", w.progress.text())
+
     def test_generate_compare_branch_cache_export_and_zoom(self):
         w = self.window
         for method, checkbox in w.method_checks.items():

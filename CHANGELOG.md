@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.5
+
+- Organized File/Edit/View/Process/Compare/Help menus with shared export actions,
+  standard open/close/undo shortcuts, and context-aware command availability.
+- Moved variant chaining/shortlist actions beside variants and separated effect
+  processing, batch-result selection, and immediate image exports.
+
+- Added richer Cipherfall color gradients, cyan/magenta A/B panels, colored effect
+  groups, gold export controls, and accented sliders and progress states.
+
+- Replaced the megapixel text input with a bounded 1–128 MP slider and live value.
+- Added animated processing activity and a visible percentage of completed tasks.
+
+- Added daily stable-release notifications and manual update checks in the GUI.
+- Added cancellable, SHA-256-verified GUI downloads, platform/version checks,
+  staged executable probes, and explicit installation/restart with a recovery backup.
+- Mac updates additionally verify Developer ID team continuity and Gatekeeper.
+- Native package checks now exercise updater staging against each built GUI archive.
+
 ## 0.1.4
 
 - Split GUI and CLI release assets into eight independently usable downloads.

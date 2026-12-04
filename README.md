@@ -52,3 +52,7 @@ operation tokens to output filenames. A public synthetic example is provided in
 Copyright (C) 2026 Cipherfall. The project's own code and documentation are
 licensed under GNU AGPL-3.0-or-later. Dependencies retain their licenses; see
 [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Packaged GUI builds include **Help → Check for updates…** with daily update
+notifications, verified downloads, and user-approved installation/restart. See
+[the GUI update guide](docs/gui.md#updating-pixel-forge).

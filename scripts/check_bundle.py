@@ -15,6 +15,8 @@ from macos_signing import signing_required, verify_app
 from package_layout import PRODUCTS, app_name, archive_name, check_layout, executable
 from package_smoke import run_smoke
 
+from pixel_forge.updates import Release, prepare_update, target_name
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -56,6 +58,46 @@ def main():
                 )
             if system == "macos" and product == "gui":
                 check_finder_launch(stage / app_name(product))
+            if product == "gui":
+                # Exercise the real updater against the just-built native archive:
+                # digest, safe extraction, build metadata, executable version probe.
+                from unittest.mock import patch
+
+                from pixel_forge import updates
+
+                class LocalArchive:
+                    url = "https://release-assets.githubusercontent.com/native-build-check"
+
+                    def __enter__(self):
+                        self.file = archive.open("rb")
+                        return self
+
+                    def read(self, size):
+                        return self.file.read(size)
+
+                    def __exit__(self, *args):
+                        self.file.close()
+
+                release = Release(
+                    version,
+                    archive.name,
+                    "https://github.com/native-test",
+                    hashlib.sha256(archive.read_bytes()).hexdigest(),
+                    archive.stat().st_size,
+                )
+                installed = stage / app_name(product) if system == "macos" else stage
+                # Unsigned branch builds have no Developer ID; tagged releases do.
+                # Native signed builds exercise codesign/team/Gatekeeper here too.
+                with patch.object(updates, "request", return_value=LocalArchive()):
+                    if system == "macos" and not signing_required(system):
+                        with patch.object(updates, "verify_mac"):
+                            prepared, candidate = prepare_update(release, installed)
+                    else:
+                        prepared, candidate = prepare_update(release, installed)
+                import shutil
+
+                shutil.rmtree(prepared)
+                record["updater_staging_verified"] = target_name()
             record.update(
                 archive=archive.name, sha256=hashlib.sha256(archive.read_bytes()).hexdigest()
             )

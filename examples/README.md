@@ -18,10 +18,10 @@ or third-party character designs. Regenerate them with
 1. Add `robot.png` in the Files drop zone, leave scale at 4, and Generate effects.
 2. Inspect HQ4x, xBRZ and depixelization at the same view size.
 3. Review starts automatically; prefer a candidate, tie another, then undo the tie.
-4. Use the ★ button to shortlist a version, then Use selected as input.
+4. Use Add to shortlist below the variants, then Use as next input.
 5. Generate another round with Pixelpure and Smooth checked.
 6. Click an earlier breadcrumb and explore a different branch.
-7. Save image to keep its SVG/PNG format, or Export PNG at a chosen width.
+7. Use File → Export selected image to keep its SVG/PNG format, or Export selected as PNG at a chosen width.
 
 ## CLI walkthrough
 
