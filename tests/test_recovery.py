@@ -26,7 +26,9 @@ class RecoveryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
-        self.patcher = patch.object(recovery, "recovery_directory", return_value=self.folder / "recovery")
+        self.patcher = patch.object(
+            recovery, "recovery_directory", return_value=self.folder / "recovery"
+        )
         self.patcher.start()
         self.windows = []
         self.w = self.window()
@@ -249,7 +251,10 @@ class RecoveryTests(unittest.TestCase):
     def test_recovery_after_process_exits_without_unlocking(self):
         # Exercise the real writer and leave its Qt lock behind in an abrupt exit.
         result = subprocess.run(
-            [sys.executable, "-c", """
+            [
+                sys.executable,
+                "-c",
+                """
 import os
 import sys
 from pathlib import Path
@@ -265,8 +270,14 @@ w.autosave_project()
 assert w.recovery_store is not None, w.status.text()
 print(w.recovery_store.path, flush=True)
 os._exit(0)
-""", str(self.w.project_path), str(recovery.recovery_directory())],
-            check=True, timeout=20, capture_output=True, text=True,
+""",
+                str(self.w.project_path),
+                str(recovery.recovery_directory()),
+            ],
+            check=True,
+            timeout=20,
+            capture_output=True,
+            text=True,
         )
         path = Path(result.stdout.strip())
         self.assertTrue(Path(str(path) + ".lock").exists())

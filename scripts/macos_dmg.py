@@ -58,9 +58,12 @@ def make_background(path):
 
     # Stepped tiles echo the cyan/magenta artwork being forged in the app icon.
     for x, y, size, color in [
-        (567, 36, 14, "#1b4860"), (587, 36, 14, "#00bcd7"),
-        (607, 36, 14, "#8df8ff"), (587, 56, 14, "#563074"),
-        (607, 56, 14, "#cc00ff"), (627, 56, 8, "#ffbd2e"),
+        (567, 36, 14, "#1b4860"),
+        (587, 36, 14, "#00bcd7"),
+        (607, 36, 14, "#8df8ff"),
+        (587, 56, 14, "#563074"),
+        (607, 56, 14, "#cc00ff"),
+        (627, 56, 8, "#ffbd2e"),
         (607, 76, 8, "#354767"),
     ]:
         draw.rectangle((x, y, x + size - 1, y + size - 1), fill=color)
@@ -82,8 +85,7 @@ def make_background(path):
 
     draw.text((340, 174), "DRAG", anchor="mt", font=font(10, bold=True), fill="#91afc8")
     draw.polygon(
-        [(312, 200), (350, 200), (350, 190), (370, 208),
-         (350, 226), (350, 216), (312, 216)],
+        [(312, 200), (350, 200), (350, 190), (370, 208), (350, 226), (350, 216), (312, 216)],
         fill="#00d7ed",
     )
     for x in (300, 292):
@@ -91,12 +93,12 @@ def make_background(path):
 
     draw.text((32, 326), "02", font=font(13, bold=True), fill="#ffcf67")
     draw.text(
-        (62, 324), "Eject this disk. Open Pixel Forge from Applications.",
-        font=font(15), fill="#c0d1e4",
+        (62, 324),
+        "Eject this disk. Open Pixel Forge from Applications.",
+        font=font(15),
+        fill="#c0d1e4",
     )
-    draw.text(
-        (62, 351), "Your next pixel starts here.", font=font(12), fill="#809bb6"
-    )
+    draw.text((62, 351), "Your next pixel starts here.", font=font(12), fill="#809bb6")
     image.save(path)
 
 

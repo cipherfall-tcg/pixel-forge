@@ -42,7 +42,9 @@ class EditingProjectMixin:
             workspace.checked = self.file_items[key].checkState() == Qt.CheckState.Checked
         settings = self.project_settings()
         if autosave:
-            settings["recovery_project_path"] = str(self.project_path) if self.project_path else None
+            settings["recovery_project_path"] = (
+                str(self.project_path) if self.project_path else None
+            )
         # Include committed strokes in an editor that is still open, without changing
         # the workspace's kept draft (Cancel must continue to discard this session).
         previous = None
@@ -56,9 +58,7 @@ class EditingProjectMixin:
                 draft["image"] = artwork.png_bytes(dialog.canvas.before)
             workspace.editor_drafts[node_id] = draft
         try:
-            projects.save_project(
-                path, list(self.workspaces.values()), self.workspace.id, settings
-            )
+            projects.save_project(path, list(self.workspaces.values()), self.workspace.id, settings)
         finally:
             if self.active_editor:
                 workspace.editor_drafts = previous
