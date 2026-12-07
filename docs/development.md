@@ -93,8 +93,8 @@ credentials block a tagged release; unsigned Mac releases are no longer allowed.
 2. Commit and push, then create and push `vVERSION` (for example `v0.1.0`).
 3. The four native jobs rebuild and verify that tag. The publishing job waits for
    all of them. Mac packages must also have valid notarization evidence tied to
-   their exact archive hashes. It verifies all eight expected archive names (GUI and
-   CLI for each platform), creates
+   their exact archive hashes. It verifies all ten expected package names (GUI and
+   CLI archives for each platform, plus two Mac GUI DMGs), creates
    checksums and release metadata, uploads them to a draft release, checks the
    uploaded names, then publishes.
 4. A suffix such as `-rc.1` marks a prerelease. The tag must match package metadata.
@@ -113,7 +113,10 @@ archives. See THIRD_PARTY.md for upstream corresponding-source locations.
 
 Each platform job emits two archives named `pixel-forge-gui-vVERSION-PLATFORM-CPU`
 and `pixel-forge-cli-vVERSION-PLATFORM-CPU` (ZIP for Mac/Windows, tar.gz for Linux).
-There are eight downloads per release, plus checksums and release metadata.
+Mac builds additionally emit `pixel-forge-gui-vVERSION-macos-CPU.dmg` as the preferred
+manual desktop download. There are ten package assets per release, plus checksums
+and release metadata. GUI ZIPs remain available so existing in-app updaters work;
+CLI downloads remain independent archives.
 
 Mac GUI packages contain **Pixel Forge.app** and its guide/notices. Mac CLI packages
 contain the **pixel-forge** shell launcher and **Pixel Forge CLI.app**, a background
@@ -169,3 +172,23 @@ fixtures. Inspect the outputs before committing. `scripts/verify_examples.py`
 executes editing/conversion examples and checks the project fixture. Frozen GUI
 smokes test editing and project round trips; frozen CLI smokes run an editing
 command. Extracted release checks additionally verify offline documentation links.
+
+## Mac drag-and-drop disk images
+
+The macOS-only development dependency `dmgbuild` is locked in `uv.lock`.
+`scripts/macos_dmg.py` builds a compressed read-only HFS+ image containing only
+**Pixel Forge.app** and an **Applications → /Applications** symlink, with a styled
+Finder background and fixed icon positions. Guides/examples remain embedded in the app.
+
+After app notarization, `build.py dmg --product gui` creates the image;
+`dmg-sign`, `dmg-notarize`, and `dmg-verify` are separate observable stages.
+Tag builds sign the DMG with Developer ID, submit it directly to Apple, staple its
+ticket, and assess its disk-image Gatekeeper policy. SHA-256 evidence is generated
+after stapling. Branch builds create unsigned test images without using credentials.
+
+Verification mounts the image read-only, checks its layout and shortcut, uses
+`ditto` to simulate a Finder drag into a temporary Applications directory, and
+runs the copied app's frozen smoke and Launch Services checks. Real `/Applications`
+is never modified. `check_bundle.py` repeats verification on the final deliverable;
+the publisher requires six matching Mac notarization records (four ZIPs, two DMGs).
+Native CI is required for DMG creation and macOS signature/installation checks.

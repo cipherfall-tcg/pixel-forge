@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cipherfall-pixel-forge"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local pixel-art conversion, branching and visual comparison studio"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -27,6 +27,7 @@ pixel-forge-gui = "pixel_forge.gui:main"
 
 [dependency-groups]
 dev = [
+    "dmgbuild==1.6.7 ; sys_platform == 'darwin'",
     "pyinstaller>=6.16,<7",
     "ruff>=0.14,<1",
 ]

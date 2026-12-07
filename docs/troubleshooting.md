@@ -2,25 +2,26 @@
 
 ## Release packages
 
-Choose the **GUI** or **CLI** archive matching both OS and CPU from GitHub Releases. Verify its
-SHA-256 against SHA256SUMS.txt if needed. Extract the whole archive; do not move a
-single executable out of its runtime folder.
+Choose the **GUI** or **CLI** download matching both OS and CPU from GitHub Releases.
+Verify its SHA-256 against SHA256SUMS.txt if needed. Mac GUI downloads use a DMG;
+all other downloads are archives. Extract archives completely; do not move a single
+executable out of its runtime folder.
 
 - **Linux x64:** run `./pixel-forge-gui`, or `./pixel-forge --help` for the CLI.
   A desktop display and the platform's normal graphics libraries are required.
   Ubuntu 24.04 is the tested baseline.
 - **Windows x64:** run `pixel-forge-gui.exe`; use `pixel-forge.exe` in a terminal.
-- **macOS GUI:** open `Pixel Forge.app`. The `pixel-forge` shell launcher is
-  included only in the separate CLI download, beside **Pixel Forge CLI.app**.
-  Keep that launcher and its CLI runtime app together. Choose arm64 for Apple Silicon or x64 for an Intel Mac. Move the updated
-  **Pixel Forge.app** into **Applications** for its bundled pixel-art icon to appear
-  in Finder, the Dock, and Launchpad.
+- **macOS GUI:** choose arm64 for Apple Silicon (M-series), or x64 for Intel.
+  Open the **.dmg**, drag **Pixel Forge.app** onto **Applications**, eject the image,
+  and open the app from Applications. If replacing an older copy, quit it first and
+  confirm Finder's replacement prompt. Keep saved projects outside the app bundle.
+  The signed, notarized GUI ZIP remains available for older in-app updaters.
+- **macOS CLI:** extract the separate CLI ZIP and keep its `pixel-forge` shell
+  launcher beside **Pixel Forge CLI.app**.
 
-Mac packages through v0.1.3 are not publisher-signed or notarized. Future tagged
-Mac releases require Developer ID signing and notarization after the maintainer
-completes [credential setup](macos-signing.md); check `release-info.json` for the
-notarization record. Signed/notarized apps may still show the normal first-open
-confirmation, but should not show the unverified-developer warning.
+Current Mac apps and GUI disk images are Developer ID signed and Apple-notarized;
+`release-info.json` contains their notarization records. A normal first-open
+confirmation may still appear. Versions through v0.1.3 were unsigned.
 
 Windows packages remain unsigned, so SmartScreen may flag an unfamiliar app.
 For legacy unsigned Mac packages, consult your OS's normal app-approval process;
@@ -38,7 +39,7 @@ entry point. Opening the nested GUI executable directly works around that
 packaging issue: in Finder, right-click **Pixel Forge.app → Show Package Contents**,
 open **Contents → MacOS**, and launch **pixel-forge-gui**.
 
-The next release explicitly selects the GUI entry point and checks it using
+Current releases explicitly select the GUI entry point and check it using
 Launch Services in both the built app and the extracted release ZIP. This is
 separate from Gatekeeper approval/signing; approving an older app does not fix
 its entry point. Do not edit a signed app’s Info.plist, as that invalidates its signature.

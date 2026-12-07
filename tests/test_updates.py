@@ -71,6 +71,18 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 updates.release_from_json(data, "0.1.4", "linux-x64")
 
+    def test_mac_updater_keeps_zip_compatibility_when_dmg_is_preferred_manual_download(self):
+        for target in ("macos-arm64", "macos-x64"):
+            data = self.release_data(target)
+            archive = data["assets"][0]
+            image = dict(archive)
+            image["name"] = image["name"].removesuffix(".zip") + ".dmg"
+            image["browser_download_url"] = (
+                image["browser_download_url"].removesuffix(".zip") + ".dmg"
+            )
+            data["assets"].insert(0, image)
+            self.assertEqual(updates.release_from_json(data, "0.1.5", target).name, archive["name"])
+
     def test_extract_rejects_zip_traversal_and_symlink_writes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

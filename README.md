@@ -19,9 +19,11 @@ GUI and CLI are separate, self-contained downloads for Windows x64, Linux x64,
 Apple Silicon and Intel Mac. Choose `pixel-forge-gui-…` for the app, or
 `pixel-forge-cli-…` for terminal commands. Python and Node are bundled.
 
-Extract the full archive. Mac GUI users open **Pixel Forge.app**; CLI users keep
-**Pixel Forge CLI.app** beside its `pixel-forge` launcher. Mac releases are signed
-and notarized. On Windows/Linux, keep the runtime files beside their launchers.
+On Mac, download the GUI **.dmg** for your CPU, open it, and drag **Pixel Forge.app**
+onto **Applications**. Eject the disk image, then open Pixel Forge from Applications.
+Mac apps and disk images are signed and notarized. The separate CLI ZIP keeps
+**Pixel Forge CLI.app** beside its `pixel-forge` launcher. On Windows/Linux, extract
+the full archive and keep the runtime files beside their launchers.
 Packaged GUI builds support **Help → Check for updates…** for stable releases.
 
 ## GUI: edit, compare, and keep your work

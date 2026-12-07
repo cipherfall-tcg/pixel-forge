@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+- Added signed, Apple-notarized Mac GUI disk images for Apple Silicon and Intel,
+  with a styled Finder window and an Applications shortcut for drag-and-drop installation.
+- Kept GUI ZIPs for existing in-app updates and kept CLI downloads separate.
+- Added native checks that mount each DMG, copy the app to a temporary Applications
+  folder, verify signing/tickets, and launch the installed copy through Finder.
+- Updated installation, packaging and release documentation for DMG downloads.
+
 ## 0.2.0
 
 - Added a dedicated RGBA pixel editor with pencil, eraser, eyedropper, fill,

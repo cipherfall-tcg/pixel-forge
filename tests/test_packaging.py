@@ -12,6 +12,7 @@ from scripts.package_layout import (
     app_name,
     archive_name,
     check_layout,
+    dmg_name,
     executable,
     expected_archives,
 )
@@ -19,12 +20,16 @@ from scripts.package_smoke import run_smoke
 
 
 class PackagingTests(unittest.TestCase):
-    def test_release_has_eight_distinct_product_platform_downloads(self):
+    def test_release_has_ten_distinct_archives_and_gui_disk_images(self):
         names = expected_archives("v0.1.4")
-        self.assertEqual(len(names), 8)
-        self.assertEqual(len(set(names)), 8)
+        self.assertEqual(len(names), 10)
+        self.assertEqual(len(set(names)), 10)
         self.assertIn("pixel-forge-gui-v0.1.4-macos-arm64.zip", names)
         self.assertIn("pixel-forge-cli-v0.1.4-linux-x64.tar.gz", names)
+        self.assertIn("pixel-forge-gui-v0.1.4-macos-arm64.dmg", names)
+        self.assertIn("pixel-forge-gui-v0.1.4-macos-x64.dmg", names)
+        with self.assertRaises(ValueError):
+            dmg_name("v1", "windows-x64")
         with self.assertRaises(ValueError):
             archive_name("v1", "combined", "linux-x64")
 

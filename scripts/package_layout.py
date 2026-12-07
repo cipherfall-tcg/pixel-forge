@@ -12,8 +12,16 @@ def archive_name(tag, product, target):
     return f"pixel-forge-{product}-{tag}-{target}.{TARGETS[target]}"
 
 
+def dmg_name(tag, target):
+    if target not in ("macos-arm64", "macos-x64"):
+        raise ValueError("DMG is only available for Mac GUI targets")
+    return f"pixel-forge-gui-{tag}-{target}.dmg"
+
+
 def expected_archives(tag):
-    return [archive_name(tag, product, target) for product in PRODUCTS for target in TARGETS]
+    return [archive_name(tag, product, target) for product in PRODUCTS for target in TARGETS] + [
+        dmg_name(tag, target) for target in ("macos-arm64", "macos-x64")
+    ]
 
 
 def app_name(product):

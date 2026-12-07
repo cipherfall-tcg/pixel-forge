@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts import macos_signing as signing
+from scripts.package_layout import expected_archives
 from scripts.publish_release import verify_macos_notarization
 
 
@@ -287,10 +288,10 @@ class MacSigningTests(unittest.TestCase):
 
     def test_publisher_requires_both_architectures_and_exact_archive_hashes(self):
         packages = []
-        for product in ("gui", "cli"):
-            for arch in ("arm64", "x64"):
-                archive = self.folder / f"pixel-forge-{product}-v0.2.0-macos-{arch}.zip"
-                archive.write_bytes(b"package " + arch.encode())
+        for name in expected_archives("v0.2.1"):
+            if "-macos-" in name:
+                archive = self.folder / name
+                archive.write_bytes(b"package " + name.encode())
                 signing.archive_evidence(
                     archive,
                     dict(
@@ -303,8 +304,8 @@ class MacSigningTests(unittest.TestCase):
                     ),
                 )
                 packages.append(archive)
-        self.assertEqual(len(verify_macos_notarization(packages)), 4)
-        with self.assertRaisesRegex(RuntimeError, "All four"):
+        self.assertEqual(len(verify_macos_notarization(packages)), 6)
+        with self.assertRaisesRegex(RuntimeError, "All six"):
             verify_macos_notarization(packages[:2])
         packages[0].write_bytes(b"changed after verification")
         with self.assertRaisesRegex(RuntimeError, "invalid Mac signing evidence"):

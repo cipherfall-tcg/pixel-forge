@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 
 from macos_bundle import check_finder_launch, validate_bundle
 from macos_signing import signing_required, verify_app
-from package_layout import PRODUCTS, app_name, archive_name, check_layout, executable
+from package_layout import PRODUCTS, app_name, archive_name, check_layout, dmg_name, executable
 from package_smoke import run_smoke
 
 from pixel_forge.updates import Release, prepare_update, target_name
@@ -27,13 +27,15 @@ def main():
     system = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
     arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
     expected = {archive_name("v" + version, product, system + "-" + arch) for product in PRODUCTS}
+    if system == "macos":
+        expected.add(dmg_name("v" + version, system + "-" + arch))
     archives = {
         p.name: p
         for p in (ROOT / "dist/releases").glob("*")
-        if p.name.endswith((".zip", ".tar.gz"))
+        if p.name.endswith((".zip", ".tar.gz", ".dmg"))
     }
     if set(archives) != expected:
-        raise RuntimeError("Expected exactly one GUI and one CLI archive for this native build")
+        raise RuntimeError("Expected native GUI/CLI archives and, on Mac, the GUI disk image")
     records = []
     for product in PRODUCTS:
         archive = archives[archive_name("v" + version, product, system + "-" + arch)]
@@ -144,6 +146,13 @@ def main():
                 archive=archive.name, sha256=hashlib.sha256(archive.read_bytes()).hexdigest()
             )
             records.append(record)
+    if system == "macos":
+        from macos_dmg import verify_installation
+
+        image = archives[dmg_name("v" + version, system + "-" + arch)]
+        record = verify_installation(image, signed=signing_required(system))
+        record.update(sha256=hashlib.sha256(image.read_bytes()).hexdigest())
+        records.append(record)
     (ROOT / "dist/bundle-check.json").write_text(
         json.dumps(records, indent=2) + "\n", encoding="utf-8"
     )

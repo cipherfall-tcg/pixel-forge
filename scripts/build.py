@@ -172,6 +172,7 @@ def compile_apps():
     releases.mkdir()
     for product in PRODUCTS:
         (ROOT / f"dist/macos-{product}-notarization.json").unlink(missing_ok=True)
+    (ROOT / "dist/macos-dmg-notarization.json").unlink(missing_ok=True)
 
 
 def stage_product(product):
@@ -248,6 +249,44 @@ def archive_product(product):
     return archive
 
 
+def disk_image(product):
+    _, system, architecture = context()
+    if system != "macos" or product != "gui":
+        return
+    try:
+        from .macos_dmg import create_image
+        from .package_layout import dmg_name
+    except ImportError:
+        from macos_dmg import create_image
+        from package_layout import dmg_name
+    stage, _ = paths(product)
+    create_image(
+        stage / app_name(product),
+        ROOT / "dist/releases" / dmg_name("v" + context()[0], system + "-" + architecture),
+        ROOT / "pixel_forge/assets/icon.icns",
+    )
+
+
+def disk_image_action(product, action):
+    version, system, architecture = context()
+    if system != "macos" or product != "gui":
+        return
+    try:
+        from . import macos_dmg
+        from .package_layout import dmg_name
+    except ImportError:
+        import macos_dmg
+        from package_layout import dmg_name
+    image = ROOT / "dist/releases" / dmg_name("v" + version, system + "-" + architecture)
+    if action == "sign" and signing_required(system):
+        macos_dmg.sign_image(image)
+    elif action == "notarize" and signing_required(system):
+        macos_dmg.notarize_image(image, ROOT / "dist/macos-dmg-notarization.json")
+    elif action == "verify":
+        record = macos_dmg.verify_installation(image, signed=signing_required(system))
+        (ROOT / "dist/dmg-check.json").write_text(json.dumps(record, indent=2) + "\n")
+
+
 PRODUCT_STEPS = {
     "stage": stage_product,
     "sign": sign_product,
@@ -255,6 +294,10 @@ PRODUCT_STEPS = {
     "notarize": notarize_product,
     "finder": finder_product,
     "archive": archive_product,
+    "dmg": disk_image,
+    "dmg-sign": lambda product: disk_image_action(product, "sign"),
+    "dmg-notarize": lambda product: disk_image_action(product, "notarize"),
+    "dmg-verify": lambda product: disk_image_action(product, "verify"),
 }
 
 

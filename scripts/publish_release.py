@@ -1,4 +1,4 @@
-"""Publish only after the complete eight-package GUI/CLI set is verified."""
+"""Publish only after all GUI/CLI archives and Mac disk images are verified."""
 
 import hashlib
 import json
@@ -9,9 +9,9 @@ import tomllib
 from pathlib import Path
 
 try:
-    from .package_layout import archive_name, expected_archives
+    from .package_layout import archive_name, dmg_name, expected_archives
 except ImportError:
-    from package_layout import archive_name, expected_archives
+    from package_layout import archive_name, dmg_name, expected_archives
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,8 +40,10 @@ def verify_macos_notarization(packages):
         ):
             raise RuntimeError(f"Missing or invalid Mac signing evidence: {package.name}")
         records[package.name] = record
-    if len(records) != 4:
-        raise RuntimeError("All four GUI/CLI Mac packages require notarization evidence")
+    if len(records) != 6:
+        raise RuntimeError(
+            "All six GUI/CLI Mac archives and disk images require notarization evidence"
+        )
     if len({record["team_id"] for record in records.values()}) != 1:
         raise RuntimeError("All Mac packages must be signed by the same Apple team")
     return records
@@ -56,7 +58,11 @@ def download_table(tag):
         ("Windows x64", "windows-x64"),
         ("Linux x64", "linux-x64"),
     ]:
-        gui = base + archive_name(tag, "gui", target)
+        gui = base + (
+            dmg_name(tag, target)
+            if target.startswith("macos-")
+            else archive_name(tag, "gui", target)
+        )
         cli = base + archive_name(tag, "cli", target)
         rows.append(f"| {label} | [Download GUI]({gui}) | [Download CLI]({cli}) |")
     return "\n".join(rows)
@@ -111,8 +117,11 @@ Each download is self-contained; Python and Node are included.
 
 {download_table(tag)}
 
-On Mac, GUI users open Pixel Forge.app. CLI users run the pixel-forge launcher
-beside Pixel Forge CLI.app. The GUI download does not include the command-line tool.
+On Mac, open the GUI DMG, drag **Pixel Forge.app** onto **Applications**, eject the
+disk image, then open Pixel Forge from Applications. GUI ZIPs remain available
+for compatibility with the in-app updater. CLI users extract the separate CLI ZIP
+and run the pixel-forge launcher beside Pixel Forge CLI.app.
+The GUI download does not include the command-line tool.
 
 All four native build jobs passed conversion tests, GUI interaction tests,
 frozen-runtime smoke tests and extracted-archive checks before publication.
@@ -122,7 +131,8 @@ frozen-runtime smoke tests and extracted-archive checks before publication.
 - [Batch guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/batch.md)
 - [First launch and troubleshooting](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/troubleshooting.md)
 
-Mac apps are Developer ID signed, notarized by Apple, and include stapled tickets.
+Mac apps and GUI disk images are Developer ID signed, notarized by Apple, and
+include stapled tickets. Both Mac disk images passed mounted-volume and copied-app checks.
 Windows packages are unsigned. SHA256SUMS.txt lists the package checksums;
 release-info.json records the Mac notarization submissions and archive hashes.
 Commit: `{os.environ["GITHUB_SHA"]}`. License: GNU AGPL-3.0-or-later;

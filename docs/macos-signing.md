@@ -118,11 +118,15 @@ For each Mac architecture, the tag job builds and independently verifies both
    signature, Team ID, hardened runtime, and Gatekeeper assessment.
 6. Creates the final distribution ZIP after stapling. The extracted archive must
    pass signature/ticket/Gatekeeper verification and the frozen smoke test again.
-7. Removes the temporary keychain and restores the keychain search list in an
+7. Packages the stapled GUI app in a DMG with an Applications shortcut. Signs
+   the DMG, submits it directly for notarization, staples the disk image ticket,
+   and checks its signature and Gatekeeper disk-image assessment. Mounts it
+   read-only and verifies a copied installation, including Launch Services.
+8. Removes the temporary keychain and restores the keychain search list in an
    always-run cleanup step, including when earlier steps fail.
 
-The publisher requires notarization evidence for all four Mac packages, matching
-Apple Team IDs and SHA-256 hashes of the exact distribution ZIPs. It records the
+The publisher requires notarization evidence for all six Mac packages (four ZIPs and two GUI DMGs), matching
+Apple Team IDs and SHA-256 hashes of the exact final downloads. It records the
 submission IDs, verification results, and hashes in `release-info.json`. Signing
 and notarization diagnostics are included in the workflow evidence artifact.
 Credentials and submission ZIPs are outside the repository and upload paths.
@@ -148,9 +152,9 @@ Windows signing is separate and is not enabled by this change.
 - **Expired/rotated credentials:** replace the relevant repository secrets before
   tagging the next release. Never include secret values in an issue.
 
-The first real signed release still needs testing with your credentials. After
-it passes, download each Mac ZIP through a browser on the corresponding hardware,
-extract it, move **Pixel Forge.app** into Applications, and launch it from Finder.
+For desktop acceptance, download each Mac GUI DMG through a browser on the
+corresponding hardware, open it, drag **Pixel Forge.app** onto Applications, eject
+the image, and launch the installed app from Finder.
 Confirm the unverified-developer/malware-verification warning is absent; macOS may
 still show its normal first-open confirmation for an Internet download. Exercise
 file import, all effects (including Node depixelization), worker launches, and

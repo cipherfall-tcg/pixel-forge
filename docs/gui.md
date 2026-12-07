@@ -1,8 +1,20 @@
 # GUI guide
 
-Download the **pixel-forge-gui-…** archive for your OS/CPU. On Mac, open
-**Pixel Forge.app**; on Windows run **pixel-forge-gui.exe**; on Linux run
-**pixel-forge-gui**. The CLI is an independent download and is not required.
+Download **pixel-forge-gui-…** for your OS/CPU. The CLI is an independent
+download and is not required.
+
+### Install on Mac
+
+1. Download the **.dmg**: **macos-arm64** for Apple Silicon (M-series), or
+   **macos-x64** for Intel. Find your chip in **Apple menu → About This Mac**.
+2. Double-click the DMG and drag **Pixel Forge.app** onto the **Applications** shortcut.
+3. Eject the Pixel Forge disk image in Finder.
+4. Open **Applications → Pixel Forge**. Confirm the normal first-open prompt if shown.
+
+Install into Applications before saving projects or installing updates. GUI ZIPs
+remain available for existing in-app updates; manual Mac installs should use the DMG.
+On Windows, extract the archive and run **pixel-forge-gui.exe**; on Linux, extract
+and run **pixel-forge-gui**. Keep their runtime folders intact.
 
 ![Pixel Forge workspace](screenshots/workspace.png)
 

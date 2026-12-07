@@ -95,6 +95,18 @@ jobs:
         run: uv run python scripts/build.py finder --product gui
       - name: Create GUI release archive and signing evidence
         run: uv run python scripts/build.py archive --product gui
+      - name: Create drag-to-Applications GUI disk image
+        if: runner.os == 'macOS'
+        run: uv run python scripts/build.py dmg --product gui
+      - name: Sign GUI disk image with Developer ID
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/build.py dmg-sign --product gui
+      - name: Notarize GUI disk image and staple its ticket
+        if: runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: uv run python scripts/build.py dmg-notarize --product gui
+      - name: Verify mounted disk image and copied GUI installation
+        if: runner.os == 'macOS'
+        run: uv run python scripts/build.py dmg-verify --product gui
       - name: Prepare CLI package, documentation and licenses
         run: uv run python scripts/build.py stage --product cli
       - name: Sign CLI with Developer ID
@@ -128,9 +140,11 @@ jobs:
           path: |
             gui-screenshot.png
             dist/bundle-check.json
+            dist/dmg-check.json
             dist/build-stages.jsonl
             dist/macos-*-notarization.json
             dist/notary-log.json
+            dist/notary-dmg-log.json
             dist/signing-preflight.json
           if-no-files-found: warn
           retention-days: 2
