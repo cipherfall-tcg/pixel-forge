@@ -1,4 +1,4 @@
-"""Reject accidentally raising bundled Mach-O deployment targets above macOS 15."""
+"""Check launcher deployment targets and record upstream library metadata."""
 
 import json
 import re
@@ -44,15 +44,20 @@ def main():
                 timeout=30,
             )
             versions = minimum_versions(result.stdout)
-            if any(version[0] > 15 for version in versions):
+            launcher = binary.parent == app / "Contents/MacOS"
+            if launcher and any(version[0] > 15 for version in versions):
                 raise RuntimeError(
-                    f"Binary requires newer than macOS 15: {binary.name}: {versions}"
+                    f"Launcher requires newer than macOS 15: {binary.name}: {versions}"
                 )
             records.append(
-                dict(binary=str(binary.relative_to(root / "dist")), minimum_versions=versions)
+                dict(
+                    binary=str(binary.relative_to(root / "dist")),
+                    launcher=launcher,
+                    minimum_versions=versions,
+                )
             )
     (root / "dist/macos-target-check.json").write_text(json.dumps(records, indent=2) + "\n")
-    print(f"Verified {len(records)} binaries target macOS 15 or earlier")
+    print(f"Verified launcher targets; recorded metadata for {len(records)} binaries")
 
 
 if __name__ == "__main__":

@@ -213,7 +213,9 @@ release publication; ordinary app startup and offline smokes never invoke it.
 
 Apple Silicon builds use the current macOS 26 hosted image after repeated
 capacity failures on the older macOS 15 ARM image. Intel continues on macOS 15.
-`python -m scripts.check_macos_target` checks every bundled Mach-O deployment
-minimum after compilation and rejects requirements newer than macOS 15.
-This protects binary eligibility on older Macs; a newer-runner smoke test is not
-an acceptance test of every older macOS release.
+`python -m scripts.check_macos_target` records every bundled Mach-O deployment
+minimum after compilation and rejects launcher requirements newer than macOS 15.
+Upstream library targets are recorded separately: the unchanged Qt dependency
+already contains higher deployment metadata despite passing macOS 15 tests.
+Launcher eligibility alone does not establish compatibility of every library;
+a newer-runner smoke test is not acceptance testing of every older macOS release.

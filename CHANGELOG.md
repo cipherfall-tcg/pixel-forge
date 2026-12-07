@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.5
+## 0.2.6
 
 - Fixed packaged Mac update checks/downloads failing with CERTIFICATE_VERIFY_FAILED
   by bundling CA roots and explicitly loading them for verified HTTPS requests.
@@ -8,8 +8,8 @@
   mismatches, plus live frozen-app GitHub API/download checks without host CA files.
 - Added actionable manual-download guidance for certificate failures.
 - Moved Apple Silicon builds to the current macOS 26 runner after repeated
-  macOS 15 runner capacity failures, with checks that binary deployment targets
-  remain macOS 15 or earlier.
+  macOS 15 runner capacity failures, with checks that launcher deployment targets
+  remain macOS 15 or earlier and reports of upstream library target metadata.
 
 ## 0.2.2
 

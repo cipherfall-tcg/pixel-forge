@@ -80,7 +80,7 @@ jobs:
         run: uv run python scripts/build.py fetch
       - name: Compile GUI, private worker and CLI runtimes
         run: uv run python scripts/build.py compile
-      - name: Check Mac binary deployment targets remain macOS 15 or earlier
+      - name: Check Mac launcher targets and report bundled library metadata
         if: runner.os == 'macOS'
         run: uv run python -m scripts.check_macos_target
       - name: Prepare GUI package, documentation and licenses
