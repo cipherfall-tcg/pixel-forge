@@ -65,7 +65,7 @@ Info.plist GUI entry point and foreground flags, then launch through Launch Serv
 separate bundle entry point and exercise the shell launcher. Do not cross-compile these binaries.
 
 The build targets are Linux x64 (Ubuntu 24.04), Windows x64 (Windows Server 2022
-runner), macOS arm64 and macOS x64 (macOS 15 runners). Other OS versions are not
+runner), macOS arm64 (macOS 26 runner) and macOS x64 (macOS 15 runner). Other OS versions are not
 claimed as verified. Mac release tags require signing and notarization; see
 [Mac credential setup](macos-signing.md). Development artifacts and Windows builds
 remain unsigned.
@@ -210,3 +210,10 @@ it removes access to default CA paths, checks the real GitHub release API and
 reads a small HTTPS asset prefix through redirects. It installs nothing and writes
 `dist/update-network-check.json`. This separate network check must pass before
 release publication; ordinary app startup and offline smokes never invoke it.
+
+Apple Silicon builds use the current macOS 26 hosted image after repeated
+capacity failures on the older macOS 15 ARM image. Intel continues on macOS 15.
+`python -m scripts.check_macos_target` checks every bundled Mach-O deployment
+minimum after compilation and rejects requirements newer than macOS 15.
+This protects binary eligibility on older Macs; a newer-runner smoke test is not
+an acceptance test of every older macOS release.
