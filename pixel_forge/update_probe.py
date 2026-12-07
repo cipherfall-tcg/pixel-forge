@@ -1,5 +1,6 @@
 """Explicit CI-only live HTTPS probe; never invoked by normal app startup."""
 
+import os
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -27,7 +28,14 @@ def main():
             raise RuntimeError("Update certificates must come from the app runtime")
     # Use an old version so this exercises metadata/asset discovery even when
     # the tested build is already the latest release. Do not install anything.
-    release = updates.check_latest("0.0.0")
+    token = (
+        os.environ.get("PIXEL_FORGE_PROBE_GITHUB_TOKEN")
+        if os.environ.get("GITHUB_ACTIONS") == "true"
+        else None
+    )
+    release = (
+        updates.check_latest("0.0.0", api_token=token) if token else updates.check_latest("0.0.0")
+    )
     if release is None:
         raise RuntimeError("Live release API returned no stable GUI package")
     # GitHub redirects asset downloads to a different TLS host. Check that path

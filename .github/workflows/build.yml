@@ -125,6 +125,8 @@ jobs:
       - name: Verify both extracted downloads independently
         run: uv run python scripts/check_bundle.py
       - name: Verify live updater HTTPS inside frozen GUI without host CA files
+        env:
+          PIXEL_FORGE_PROBE_GITHUB_TOKEN: ${{ github.token }}
         run: uv run python -m scripts.check_update_network
       - name: Remove Mac signing credentials
         if: always() && runner.os == 'macOS' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

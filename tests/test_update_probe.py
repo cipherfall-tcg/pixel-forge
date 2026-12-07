@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,22 @@ class Response(io.BytesIO):
 
 
 class UpdateProbeTests(unittest.TestCase):
+    def test_ci_api_credential_is_not_sent_to_assets_or_written_to_evidence(self):
+        release = Release("0.2.2", "gui.zip", "https://github.com/fixture", "a" * 64, 1024)
+        with (
+            patch.dict(
+                os.environ, GITHUB_ACTIONS="true", PIXEL_FORGE_PROBE_GITHUB_TOKEN="test-only-token"
+            ),
+            patch.object(sys, "frozen", False, create=True),
+            patch.object(probe.updates, "check_latest", return_value=release) as latest,
+            patch.object(probe.updates, "request", return_value=Response(b"payload")) as request,
+            patch.object(probe, "emit") as emit,
+        ):
+            self.assertEqual(probe.main(), 0)
+            latest.assert_called_once_with("0.0.0", api_token="test-only-token")
+            request.assert_called_once_with(release.url)
+            self.assertNotIn("test-only-token", str(emit.call_args))
+
     def test_mac_certificate_data_in_resources_is_verified_inside_signed_bundle(self):
         with tempfile.TemporaryDirectory() as directory:
             contents = Path(directory).resolve() / "Pixel Forge.app/Contents"

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.6
+## 0.2.7
 
 - Fixed packaged Mac update checks/downloads failing with CERTIFICATE_VERIFY_FAILED
   by bundling CA roots and explicitly loading them for verified HTTPS requests.

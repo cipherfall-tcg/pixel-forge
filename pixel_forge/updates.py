@@ -89,9 +89,16 @@ def tls_context():
     return context
 
 
-def request(url):
+def request(url, *, token=None):
+    request = urllib.request.Request(url, headers={"User-Agent": "Pixel-Forge-Updater"})
+    if token:
+        if url != API_URL:
+            raise ValueError("API credentials cannot be sent to download hosts")
+        # CI's optional API credential must never follow a redirect or be used
+        # for asset downloads. Normal GUI checks do not supply any credential.
+        request.add_unredirected_header("Authorization", "Bearer " + token)
     return urllib.request.urlopen(
-        urllib.request.Request(url, headers={"User-Agent": "Pixel-Forge-Updater"}),
+        request,
         timeout=30,
         context=tls_context(),
     )
@@ -108,8 +115,9 @@ def error_message(error):
     return str(error)
 
 
-def check_latest(current):
-    with request(API_URL) as response:
+def check_latest(current, *, api_token=None):
+    response = request(API_URL, token=api_token) if api_token else request(API_URL)
+    with response:
         payload = response.read(2 * 1024 * 1024 + 1)
     if len(payload) > 2 * 1024 * 1024:
         raise ValueError("Release response too large")

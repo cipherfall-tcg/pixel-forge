@@ -219,3 +219,9 @@ Upstream library targets are recorded separately: the unchanged Qt dependency
 already contains higher deployment metadata despite passing macOS 15 tests.
 Launcher eligibility alone does not establish compatibility of every library;
 a newer-runner smoke test is not acceptance testing of every older macOS release.
+
+The explicit CI network probe receives only the workflow's repository-scoped
+read-only GitHub token to avoid shared-runner anonymous API rate limits. Normal
+app update checks require no credentials. The probe supplies the token only to
+the release API; authorization is never redirected, sent to downloads, included
+in test results or stored in the app.

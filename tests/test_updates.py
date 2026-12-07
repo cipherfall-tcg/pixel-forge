@@ -71,6 +71,21 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 updates.release_from_json(data, "0.1.4", "linux-x64")
 
+    def test_optional_ci_credential_is_only_for_api_and_never_redirected(self):
+        with patch.object(
+            updates.urllib.request, "urlopen", return_value=Response(b"")
+        ) as open_url:
+            updates.request(updates.API_URL, token="test-only-token")
+            request = open_url.call_args.args[0]
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-only-token")
+            self.assertNotIn("Authorization", request.headers)
+            redirect = updates.urllib.request.HTTPRedirectHandler().redirect_request(
+                request, None, 302, "Moved", {}, "https://example.test/redirect"
+            )
+            self.assertIsNone(redirect.get_header("Authorization"))
+            with self.assertRaisesRegex(ValueError, "download hosts"):
+                updates.request("https://github.com/download", token="test-only-token")
+
     def test_mac_updater_keeps_zip_compatibility_when_dmg_is_preferred_manual_download(self):
         for target in ("macos-arm64", "macos-x64"):
             data = self.release_data(target)

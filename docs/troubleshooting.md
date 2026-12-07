@@ -75,7 +75,7 @@ are included in the archive's build-info.json.
 ## Update check fails with CERTIFICATE_VERIFY_FAILED
 
 Mac releases through v0.2.2 could rely on certificate paths from the build machine,
-causing update checks or downloads to fail on another Mac. v0.2.6 bundles the CA
+causing update checks or downloads to fail on another Mac. v0.2.7 bundles the CA
 roots and loads them explicitly while retaining certificate and hostname checks.
 
 An affected app cannot download its own fix. Download the latest GUI DMG through
