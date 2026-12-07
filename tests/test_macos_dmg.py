@@ -15,6 +15,15 @@ from scripts.publish_release import download_table
 
 
 class MacDmgTests(unittest.TestCase):
+    def test_image_settings_do_not_modify_signed_app_finder_metadata(self):
+        app = Path("Pixel Forge.app")
+        settings = dmg.image_settings(app, Path("install.png"), Path("icon.icns"))
+        self.assertEqual(settings["files"], [str(app)])
+        self.assertEqual(settings["symlinks"], {"Applications": "/Applications"})
+        self.assertEqual(settings["hide_extensions"], [])
+        self.assertNotIn("hide", settings)
+        self.assertEqual(set(settings["icon_locations"]), {"Pixel Forge.app", "Applications"})
+
     def test_manual_mac_downloads_prefer_dmg_and_cli_remains_separate(self):
         table = download_table("v0.2.1")
         for target in ("macos-arm64", "macos-x64"):

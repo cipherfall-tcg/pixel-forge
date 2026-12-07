@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1
+## 0.2.2
 
 - Added signed, Apple-notarized Mac GUI disk images for Apple Silicon and Intel,
   with a styled Finder window and an Applications shortcut for drag-and-drop installation.
@@ -8,6 +8,8 @@
 - Added native checks that mount each DMG, copy the app to a temporary Applications
   folder, verify signing/tickets, and launch the installed copy through Finder.
 - Updated installation, packaging and release documentation for DMG downloads.
+- Kept Finder presentation metadata off the signed app so copying it preserves
+  strict code-signature verification. The 0.2.1 candidate was not published.
 
 ## 0.2.0
 

@@ -179,6 +179,8 @@ The macOS-only development dependency `dmgbuild` is locked in `uv.lock`.
 `scripts/macos_dmg.py` builds a compressed read-only HFS+ image containing only
 **Pixel Forge.app** and an **Applications → /Applications** symlink, with a styled
 Finder background and fixed icon positions. Guides/examples remain embedded in the app.
+Do not set `hide_extensions`/`hide` on the app: SetFile writes FinderInfo metadata
+that fails strict signature verification after copying the signed bundle.
 
 After app notarization, `build.py dmg --product gui` creates the image;
 `dmg-sign`, `dmg-notarize`, and `dmg-verify` are separate observable stages.

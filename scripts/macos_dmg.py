@@ -75,7 +75,10 @@ def image_settings(app, background, icon):
         show_pathbar=False,
         show_sidebar=False,
         show_icon_preview=False,
-        hide_extensions=["Pixel Forge.app"],
+        # SetFile extension-hiding writes FinderInfo onto the signed app and
+        # invalidates strict signature verification after a drag/copy. Keep all
+        # presentation changes in the volume's .DS_Store and background instead.
+        hide_extensions=[],
     )
 
 
