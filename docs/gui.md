@@ -194,9 +194,8 @@ and files receive numeric suffixes, so repeated exports and duplicate source nam
 never replace earlier exports. Files keep their operation chains and actual formats.
 The export report lists the saved count, missing choices, and any write errors.
 
-Exports are the only persistent user data. Closing the app cancels outstanding
-work and discards temporary history, branches, comparison choices and caches.
-Save images you want before closing. The original file is never modified.
+Save a project to preserve editable workspace history and choices. Export images
+for printing/sharing. The original file is never modified.
 
 ## Updating Pixel Forge
 
@@ -212,8 +211,8 @@ checks its product/version/platform, and starts a version probe before offering
 installation. Mac updates must also pass strict signature and Gatekeeper checks
 and use the same Apple developer team as the installed app.
 
-After exporting your results, choose **Install and restart…**. This closes your
-images and processing history. Installation waits for the app to exit, keeps the
+After exporting your results, choose **Install and restart…**. Save your project before continuing; the update resolves unsaved-change prompts
+before it starts. Installation waits for the app to exit, keeps the
 old installation beside it as a uniquely named `.previous-…` backup, replaces the
 app and reopens it. If replacement or the installed executable probe fails, the
 installer restores the previous installation. You can remove old backups after
@@ -228,9 +227,8 @@ Read-only or managed installations can use **View GitHub releases** for a manual
 update; the updater never requests administrator privileges. Source checkouts
 also use the release link rather than replacing project files.
 
-Versions released before the updater was added need one manual GUI download to
-receive this feature. Artwork exports and the separate CLI installation are not
-updated by the GUI updater.
+Versions before 0.1.5 need one manual GUI download to receive the updater.
+The GUI updater does not replace project files, artwork exports, or the separate CLI.
 
 The advanced output limit uses a **1–128 MP slider** with a live value. The
 processing bar shows the percentage and count of finished tasks; its moving
@@ -238,3 +236,98 @@ highlight continues while a conversion is running. Individual conversions do
 not report internal completion percentages, so the displayed percentage advances
 when each task finishes. Canceling stops the animation and retains the completed
 task count.
+
+## Pixel editing workspace
+
+Choose **Edit → Edit selected image…** (or the toolbar Edit action). A dedicated
+canvas leaves the A/B workspace intact. Zoom to inspect individual pixels, enable
+Grid at high zoom, and drag with the middle mouse button to pan. The inspector
+shows the pixel coordinate, RGBA channels, and `#RRGGBBAA` value under the pointer.
+
+![Pixel editor](screenshots/editor.png)
+
+- **Pencil** replaces exact pixel RGBA values; each stroke is one undo action.
+- **Eraser** writes fully transparent pixels.
+- **Eyedropper** samples existing RGB and alpha. Click the ink button for the full
+  color picker; the alpha slider changes the next painted pixel's opacity.
+- **Fill** replaces a four-connected region of identical RGB (or connected fully
+  transparent pixels). Select a rectangle to restrict drawing, fill, and color edits.
+- **Select** creates a rectangular selection. Deselect, Select all, Crop to
+  selection, and Trim transparency manage the editable area and canvas.
+- **Before** shows the original editing source. Undo/Redo work inside the editor;
+  comparison undo remains a separate command in the main workspace.
+
+Changes are kept in the editor until **Apply as new variant**. This produces a PNG
+by default, or an exact Pixelpure SVG when selected, without modifying the source.
+The variant can be compared, exported, or used as another conversion input.
+**Keep draft and close** stores the editable draft and undo history in the workspace.
+Reopening the same variant resumes it. Cancel asks before discarding changes from
+that editing session. The oldest undo records are dropped with an indicator if
+changed-region history exceeds 256 MiB.
+
+Pixelpure SVGs edit their source grid without anti-aliasing. For other SVGs, choose
+a raster width explicitly; the aspect ratio is preserved. SVG exports from exact
+Pixelpure sources retain the original display scale per source pixel. Canvas-size
+changes update display dimensions proportionally, preventing stretched outlines.
+
+### Outlines, backgrounds, and color swaps
+
+Select an operation on the right, set its parameters, then **Preview operation**.
+Preview does not change pixels. **Apply preview** commits one undoable operation;
+**Discard preview / cancel work** returns to the current draft. Operations run in
+an isolated worker so slow previews can be canceled.
+
+![Outline preview](screenshots/outline-preview.png)
+
+Add Outline supports 1–32 source pixels and expands the canvas by default. It
+outlines the outer silhouette without filling enclosed transparent holes. Remove
+Outline removes the picked color only within the chosen outside boundary band;
+review it carefully because a flattened image cannot distinguish an intentional
+outline from similarly colored edge details.
+
+Remove Background defaults to edge-connected color removal. Set tolerance to 0
+for exact matching; higher values match perceptually similar RGB colors (ΔE76).
+Use all-matching mode only when enclosed matching colors should also disappear.
+Set Background composites the artwork onto an opaque chosen color. Color Swap
+preserves each pixel's alpha unless **Replace alpha** is checked. Padding defaults
+to transparent. Deselect before changing canvas dimensions.
+
+### Palette reduction
+
+![Palette review](screenshots/palette.png)
+
+Choose Reduce Palette and **Review palette / load mapping…**. The table lists
+source swatches, pixel counts, coverage, locked Keep colors, and replacements.
+Choose a target count and **Suggest merges**. Similar colors are assigned by
+perceptual color distance, with distinct/common colors favored. Locks preserve
+selected colors; the target must accommodate them. Double-click a replacement
+swatch to use the full color picker, or edit its hex value.
+
+Export mappings as JSON for reproducible CLI and batch work. Apply the mapping
+through the operation preview before committing. Fully transparent pixels are
+ignored; alpha is preserved and no dithering is introduced.
+
+Try **Help → Open example project** for a portable robot palette-editing example.
+
+## Editable projects
+
+**File → Save project** writes a portable `.pixelforge` workspace, separate from
+image exports. It embeds all loaded images, history variants, processing chains,
+shortlists, chosen export results, comparison progress, editor drafts and bounded
+undo/redo history. It also records shared effect settings. You can move the project
+without retaining the original input paths.
+
+Use **File → New project**, **Open project…**, **Save project**, and **Save project
+as…**. A project can also be passed to `pixel-forge-gui artwork.pixelforge`.
+Finish or cancel pending work before saving. Opening a project does not restart
+interrupted jobs. Save/Discard/Cancel prompts protect unsaved project changes on
+close, project replacement, and app updates. Project writes replace the destination
+atomically; malformed, oversized, or unsupported project archives are rejected.
+
+Projects have a 3 GiB embedded-asset limit. Export PNG/SVG images for printing and
+sharing; use projects to continue editing later. They are not interchangeable.
+
+For very large palettes, the table/suggestions use the 65,536 most frequent
+visible RGB colors and report that limit; rarer colors snap to the retained
+palette when applying. Pixel painting and the eyedropper still support every
+8-bit RGBA color. Palette analysis and suggestions run in cancellable workers.

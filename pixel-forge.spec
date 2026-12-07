@@ -7,7 +7,8 @@ from PyInstaller.utils.hooks import collect_submodules
 
 root=Path(SPECPATH)
 version=tomllib.loads((root/'pyproject.toml').read_text())['project']['version']
-datas=[(str(root/'pixel_forge/depixelize.mjs'),'pixel_forge'),
+datas=[(str(root/'docs'),'docs'),(str(root/'examples'),'examples'),
+       (str(root/'THIRD_PARTY.md'),'.'),(str(root/'LICENSE'),'.'),(str(root/'pixel_forge/depixelize.mjs'),'pixel_forge'),
        (str(root/'pixel_forge/assets'),'pixel_forge/assets'),
        (str(root/'node_modules'),'node_modules'),(str(root/'vendor/node'),'vendor/node')]
 hidden=collect_submodules('scalerack')+['pixel_forge.gui','pixel_forge.cli','pixel_forge.worker',

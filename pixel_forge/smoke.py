@@ -107,8 +107,26 @@ def main():
             if screenshot:
                 app.processEvents()
                 window.grab().save(screenshot)
+            from .editing import apply
+            from .editor import EditorDialog
+
+            editor = EditorDialog(image, window)
+            editor.document.replace(
+                apply(image, "color_swap", {"color": "#1e8cbe", "replacement": "#cc00ff"})
+            )
+            editor.document.undo()
+            assert editor.document.image.tobytes() == image.tobytes()
+            editor.document.redo()
+            window.workspace.editor_drafts[window.session.selected] = editor.document.state()
+            editor.done(0)
+            project = folder / "frozen-project.pixelforge"
+            assert window.write_project(project), "Packaged project save failed"
+            assert window.open_project_path(project), "Packaged project open failed"
+            assert window.workspace.editor_drafts, "Editing draft was lost"
             result = dict(
                 ok=True,
+                editing=True,
+                projects=True,
                 product="gui",
                 methods=12,
                 branching=True,
@@ -122,6 +140,7 @@ def main():
             emit(result)
         return 0
     finally:
+        window.project_dirty = False
         window.close()
         app.processEvents()
         os.environ["PATH"] = old_path

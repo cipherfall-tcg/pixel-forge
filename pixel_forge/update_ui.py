@@ -101,7 +101,12 @@ class UpdateController(QObject):
             self.check(manual=True)
 
     def automatic_check(self):
-        if not getattr(sys, "frozen", False) or not self.automatic.isChecked() or self.busy:
+        if (
+            not getattr(sys, "frozen", False)
+            or not self.automatic.isChecked()
+            or self.busy
+            or self.prepared is not None
+        ):
             return
         last = self.settings.value("updates/last_check", 0, type=float)
         if time.time() - last >= 24 * 60 * 60:
@@ -194,7 +199,7 @@ class UpdateController(QObject):
     def downloaded(self, prepared):
         self.prepared = prepared
         self.message.setText(
-            "Update verified and ready. Install and restart when you have exported your work.\n"
+            "Update verified and ready. Save your project before installing and restarting.\n"
             "Your current images and processing history will close on restart."
         )
         self.button.setText("Install and restart…")
@@ -210,12 +215,13 @@ class UpdateController(QObject):
         choice = QMessageBox.question(
             self.dialog,
             "Install and restart?",
-            "Export any results you want to keep before continuing. This closes all images and "
-            "processing history, installs the verified GUI update, and restarts Pixel Forge.",
+            "The app will resolve unsaved project changes, close the workspace, install the verified update, and restart Pixel Forge.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
         if choice != QMessageBox.StandardButton.Yes:
+            return
+        if not self.window.confirm_project_close():
             return
         folder, staged = self.prepared
         try:
@@ -224,6 +230,7 @@ class UpdateController(QObject):
             self.message.setText("Could not start installation: " + str(error))
             return
         self.prepared = None  # The detached installer now owns these files.
+        self.window.skip_close_prompt = True
         self.window.close()
 
     def cleanup(self):

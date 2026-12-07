@@ -108,3 +108,81 @@ second argument, and accept `overwrite=True`. `scale`, `bicubic`, `lanczos` and
 `xbrz` use the Python keyword `factor`; nearest_neighbor uses `scale`. Fixed-size
 methods need no factor. `depixelization(..., optimize=True)` enables relaxation.
 The compatibility module `artwork.py` preserves earlier imports and commands.
+
+## Pixel editing commands
+
+![Editing CLI transcript](screenshots/cli-edit.png)
+
+Editing commands read PNG, JPEG, or SVG inputs and write lossless PNG variants.
+They accept files or nonrecursive directories, `-o FILE_OR_DIRECTORY`,
+`--overwrite`, and `--max-mp` (default 16, maximum 128). Originals are never
+replaced. Colors accept quoted `#RRGGBB` or `#RRGGBBAA` values; quote hex strings
+in shells so `#` is not treated as a comment. Run any command with `--help`.
+
+```sh
+pixel-forge remove-background examples/robot.png --color '#ffffff' -o output
+pixel-forge add-outline examples/robot.png --color '#ffbd2e' --width 2 -o output
+pixel-forge remove-outline output/robot.add-outline.png --color '#ffbd2e' --width 2 -o output
+pixel-forge color-swap examples/robot.png --color '#152035' --replacement '#cc00ff80' -o output
+pixel-forge palette examples/robot.png --count 8 -o palette.json
+pixel-forge reduce-palette examples/robot.png --mapping palette.json -o output
+pixel-forge set-background examples/robot.png --color '#203040' -o output
+pixel-forge trim examples/robot.png -o output
+pixel-forge pad examples/robot.png --padding 4 -o output
+pixel-forge crop examples/robot.png --bounds 0 0 32 32 -o output
+```
+
+The color-swap example is safe even when a source color is absent; no matching
+pixels change. Use the GUI eyedropper or palette table to choose the actual color
+you want. `palette` emits a reusable JSON mapping, not an image. `--keep '#RRGGBB'`
+may be repeated to lock existing palette colors. Source/replacement RGB hex strings
+are mapping keys/values; alpha remains unchanged.
+
+| Command | Options and behavior |
+| --- | --- |
+| `add-outline` | `--color`, `--width 1..32`, `--no-expand`; outside silhouette, excluding holes |
+| `remove-outline` | `--color`, `--width`, `--tolerance 0..100`; matching outer boundary only |
+| `remove-background` | `--color`, `--tolerance`, `--all-matching`; edge-connected by default |
+| `set-background` | `--color`; composite onto an opaque background |
+| `color-swap` | `--color`, `--replacement`, `--tolerance`, `--replace-alpha` |
+| `reduce-palette` | `--count 1..256`, repeated `--keep`, or `--mapping palette.json` |
+| `palette` | Suggest and save a mapping with `--count` and repeated `--keep` |
+| `trim` | Crop transparent margins; a completely empty image becomes 1×1 transparent |
+| `pad` | `--padding 0..4096`, optional `--color`; defaults to transparent |
+| `crop` | `--bounds LEFT TOP RIGHT BOTTOM`; right/bottom are exclusive |
+
+Tolerance is CIE Lab ΔE76, with 0 meaning exact RGB equality. Color swaps and
+palette reduction preserve alpha by default and ignore fully transparent colors.
+Mapped colors are replaced simultaneously, so A→B and B→C never turns A into C.
+Unmapped visible colors snap to the nearest retained mapping color.
+
+Pixelpure SVGs retain their exact native pixel grid. General SVGs require
+`--raster-size WIDTH HEIGHT` explicitly before editing; the result is a PNG.
+After editing, run `pixelpure` to produce exact scalable pixel shapes:
+
+```sh
+pixel-forge add-outline examples/robot.png --color '#ffffff' -o output
+pixel-forge pixelpure output/robot.add-outline.png -o output
+```
+
+![Original and outline/palette outputs](screenshots/edit-results.png)
+
+For consistent palettes across a collection, create one mapping and pass it to
+all inputs. Without a mapping, color reduction analyzes each image separately.
+See [Batch tools](batch.md). The importable Python functions live in
+`pixel_forge.editing` and follow `function(input_file, output_file=None, **options)`:
+`add_outline`, `remove_outline`, `remove_background`, `set_background`,
+`reduce_palette`, and `color_swap`. Each returns the output `Path` and can be chained.
+
+On Windows PowerShell, use `.\pixel-forge.exe` from the extracted CLI folder,
+or add that folder to PATH. Single quotes in these examples work in PowerShell,
+Bash and Zsh; Command Prompt users should use double quotes instead.
+
+For images with more than 65,536 distinct visible colors, palette analysis uses
+those with the highest pixel counts. Rarer colors are mapped to the nearest
+retained color. An explicit `--keep` color can still lock a rare existing color.
+This bounds analysis memory for photographic/JPEG inputs; the GUI reports the cap.
+
+For multiple inputs, per-image editing failures are reported on stderr and other
+images continue. A nonzero exit status indicates a partial or failed batch.
+Output-name collisions and attempts to overwrite inputs fail during preflight.

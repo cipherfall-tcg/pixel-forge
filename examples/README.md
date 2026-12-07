@@ -25,7 +25,8 @@ or third-party character designs. Regenerate them with
 
 ## CLI walkthrough
 
-From the repository root:
+From the repository root (packaged CLI users replace `uv run pixel-forge` with
+their `pixel-forge` launcher):
 
 ```sh
 uv run pixel-forge pixelpure examples/robot.png -o output
@@ -39,3 +40,24 @@ Open `output/comparisons/robot.png/index.html`. Substitute `diagonals.png` or
 `lettering.png` to see why a different method may work better for another image.
 `uv run python scripts/verify_examples.py` executes these commands in temporary
 folders as part of CI.
+
+## Editing and project walkthrough
+
+1. Open `editing-demo.pixelforge` from File → Open project. It embeds the robot
+   and a palette-reduction draft; the original files do not need to be beside it.
+2. Open Edit selected image, then undo/redo the draft's palette change.
+3. Use the eyedropper to sample an existing color. Change alpha and paint a few
+   pixels. Try a rectangular selection and Fill.
+4. Preview a gold outline, Apply preview, then Apply as new variant.
+5. Compare it, use it as the next conversion input, and save the project.
+
+```sh
+uv run pixel-forge reduce-palette examples/robot.png --mapping examples/palette.json -o output
+uv run pixel-forge add-outline output/robot.reduce-palette.png --color '#ffbd2e' --width 2 -o output
+uv run pixel-forge pixelpure output/robot.reduce-palette.add-outline.png -o output
+uv run pixel-forge remove-background examples/scene.jpg --color '#1b3850' --tolerance 10 -o output
+```
+
+For batches, use the same mapping file for multiple input files or a directory.
+PNG outputs retain transparency; general SVGs need explicit `--raster-size` for
+pixel editing. See the GUI, CLI and Batch guides in `docs/` for practical examples.

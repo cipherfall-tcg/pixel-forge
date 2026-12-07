@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Added a dedicated RGBA pixel editor with pencil, eraser, eyedropper, fill,
+  selections, grid/zoom/pan, alpha controls and bounded patch-based undo/redo.
+- Added previews for outlines, flat-color backgrounds, palette reduction and
+  color swaps; added crop, trim, and transparent padding.
+- Added portable whole-workspace projects, resumable editing drafts, comparison
+  history and save/discard/cancel protection, including during app updates.
+- Added shared Python/CLI editing functions and previewed multi-image editing
+  with reusable, alpha-preserving palette mappings.
+- Updated GUI, batch and CLI documentation, public examples, screenshots,
+  offline packaged guides, and native editor/project acceptance checks.
 
 - Split native packaging into individually visible fetch, compile, stage, sign,
   smoke-test, notarize, Finder-launch and archive steps for GUI and CLI.

@@ -148,3 +148,24 @@ stages can be run in order, for example `python scripts/build.py fetch`,
 and `python scripts/build.py smoke --product gui`. Signing and notarization stages
 require the same prepared release environment as the full build; archiving a Mac
 release requires Accepted notarization evidence.
+
+## Pixel editing and portable projects
+
+`pixel_forge.editing` contains deterministic RGBA operations and public chainable
+file functions. The GUI and private worker share these functions with CLI editing
+commands; editing stays separate from the conversion-method registry. Palette
+suggestions use weighted farthest-point color selection and CIE Lab ΔE76 matching.
+Alpha is independent of palette RGB. Contiguous actions use four-connected spans.
+
+Editor strokes record changed-region patches through `EditDocument` with a 256 MiB
+undo/redo budget. Workspace editor drafts are keyed by their source node. Project
+schema 1 is a `.pixelforge` ZIP with a `project.json` manifest and embedded assets.
+Treat it as untrusted input: validate paths, dimensions, resource limits and
+references before swapping the active workspace. Jobs are never resumed implicitly.
+
+`python scripts/generate_editing_docs.py` refreshes real GUI screenshots, terminal
+transcripts, the reusable palette, and the portable example project from public
+fixtures. Inspect the outputs before committing. `scripts/verify_examples.py`
+executes editing/conversion examples and checks the project fixture. Frozen GUI
+smokes test editing and project round trips; frozen CLI smokes run an editing
+command. Extracted release checks additionally verify offline documentation links.

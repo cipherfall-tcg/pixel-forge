@@ -60,6 +60,7 @@ from .pixel_svg import decode as decode_pixel_svg
 from .runtime import worker_command
 from .theme import ACCENT, BACKGROUND, MUTED, TEXT
 from .widgets import AnimatedProgressBar
+from .workspace_editing import EditingProjectMixin
 
 
 class ImageView(QGraphicsView):
@@ -201,12 +202,13 @@ class FileDropButton(QPushButton):
             event.acceptProposedAction()
 
 
-class Window(QMainWindow):
+class Window(EditingProjectMixin, QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"Cipherfall Pixel Forge {__version__}")
+        self.setWindowTitle(f"Cipherfall Pixel Forge {__version__}[*]")
         self.resize(1440, 940)
         self.setAcceptDrops(False)
+        self.project_init()
         self.workspace = Workspace()
         self.workspaces = {}
         self.file_items = {}
@@ -723,6 +725,8 @@ class Window(QMainWindow):
         right_layout.addWidget(self.status)
         splitter.addWidget(right)
         splitter.setSizes([220, 920, 300])
+        self.install_edit_commands()
+        toolbar.insertAction(fit_action, self.command_actions["edit_image"])
         self.change_background("Black")
         self.update_batch_controls()
 
@@ -768,6 +772,11 @@ class Window(QMainWindow):
         self.favorite_button.setEnabled(selected)
         self.use_input_button.setEnabled(selected)
         self.choose_output_button.setEnabled(selected)
+        if "edit_image" in self.command_actions:
+            self.command_actions["edit_image"].setEnabled(selected and not busy)
+            self.command_actions["edit_batch"].setEnabled(
+                bool(self.selected_workspaces()) and selected and not busy
+            )
 
     def set_effects(self, checked):
         for checkbox in self.method_checks.values():
@@ -797,6 +806,9 @@ class Window(QMainWindow):
         self.load_images([path])
 
     def load_images(self, paths):
+        if len(paths) == 1 and Path(paths[0]).suffix.lower() == ".pixelforge":
+            self.open_project_path(paths[0])
+            return
         added = []
         errors = []
         for path in paths:
@@ -863,6 +875,7 @@ class Window(QMainWindow):
         self.update_commands()
 
     def update_file(self, workspace):
+        self.mark_project_dirty()
         from PySide6.QtGui import QIcon
 
         item = self.file_items.get(workspace.id)
@@ -1080,7 +1093,14 @@ class Window(QMainWindow):
                 if context["kind"] == "import":
                     session.input = node.id
                 else:
-                    session.cache[context["cache"]] = node.id
+                    if context["kind"] == "edit":
+                        if context.get("draft_source"):
+                            workspace.editor_drafts.pop(context["draft_source"], None)
+                        workspace.comparison = None
+                        workspace.round_results = session.rounds.get(context["parent"], []).copy()
+                        session.selected = node.id
+                    if context.get("cache"):
+                        session.cache[context["cache"]] = node.id
                     workspace.round_results.append(node.id)
                     pending = context.get("pending")
                     if pending and workspace.review:
@@ -1091,13 +1111,13 @@ class Window(QMainWindow):
                 workspace.status = "Ready: " + node.label
                 if workspace is self.workspace:
                     self.add_tree_node(node)
-                    if context["kind"] == "import":
+                    if context["kind"] in ("import", "edit"):
                         self.update_input()
                         self.select_node(node.id)
         except Exception as exc:
             message = str(exc) or self.stderr.decode(errors="replace")[-800:]
             workspace.status = "Failed: " + context.get("label", request["kind"]) + " — " + message
-            if context["kind"] == "convert":
+            if context["kind"] in ("convert", "edit"):
                 workspace.failed.append((request, context))
                 pending = context.get("pending")
                 if pending and workspace.review:
@@ -1381,6 +1401,7 @@ class Window(QMainWindow):
         return skipped
 
     def refresh_candidates(self):
+        self.mark_project_dirty()
         self.update_commands()
         from PySide6.QtGui import QIcon
 
@@ -1811,6 +1832,9 @@ class Window(QMainWindow):
         )
 
     def closeEvent(self, event):
+        if not self.skip_close_prompt and not self.confirm_project_close():
+            event.ignore()
+            return
         if self.updates.busy:
             QMessageBox.information(
                 self,
@@ -1845,7 +1869,10 @@ def main():
     window.show()
     paths = [p for p in sys.argv[1:] if not p.startswith("-psn_")]
     if paths:
-        window.load_images(paths)
+        if len(paths) == 1 and Path(paths[0]).suffix.lower() == ".pixelforge":
+            window.open_project_path(paths[0])
+        else:
+            window.load_images(paths)
     return app.exec()
 
 

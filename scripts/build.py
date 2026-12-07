@@ -46,10 +46,9 @@ def add_documentation(stage, product, system, version):
         shutil.copyfile(ROOT / name, stage / name)
     docs = stage / "docs"
     docs.mkdir()
-    for name in [product + ".md", "algorithms.md", "troubleshooting.md"]:
-        shutil.copyfile(ROOT / "docs" / name, docs / name)
-    if product == "gui":
-        shutil.copytree(ROOT / "docs/screenshots", docs / "screenshots")
+    for source in (ROOT / "docs").glob("*.md"):
+        shutil.copyfile(source, docs / source.name)
+    shutil.copytree(ROOT / "docs/screenshots", docs / "screenshots")
     shutil.copytree(ROOT / "examples", stage / "examples")
     if product == "gui":
         entry = (
@@ -61,17 +60,10 @@ def add_documentation(stage, product, system, version):
         entry = "Run " + (
             "pixel-forge.exe --help." if system == "windows" else "./pixel-forge --help."
         )
-    example_readme = stage / "examples/README.md"
-    example_text = example_readme.read_text()
-    if product == "gui":
-        example_text = example_text.split("## CLI walkthrough")[0]
-    elif "## GUI walkthrough" in example_text:
-        before, rest = example_text.split("## GUI walkthrough", 1)
-        example_text = before + "## CLI walkthrough" + rest.split("## CLI walkthrough", 1)[1]
-    example_readme.write_text(example_text, encoding="utf-8")
     (stage / "README.md").write_text(
         f"# Pixel Forge {product.upper()} {version}\n\n{entry}\n\n"
-        f"This is the standalone {product.upper()} download. See docs/{product}.md.\n"
+        f"This is the standalone {product.upper()} download. See [the {product.upper()} guide](docs/{product}.md) and [Batch tools](docs/batch.md).\n\n"
+        f"![{product.upper()} tools](docs/screenshots/{'editor.png' if product == 'gui' else 'cli-edit.png'})\n\n"
         "Extract the entire archive and keep its runtime files together. Python and Node are included.\n"
         + (
             "The command-line tool is a separate download.\n"

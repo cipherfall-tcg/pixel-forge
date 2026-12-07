@@ -48,8 +48,30 @@ def main():
             )
             assert target.is_file()
             subprocess.run([*command, "--help"], check=True, capture_output=True, timeout=30)
+            edited = folder / "public edited.png"
+            subprocess.run(
+                [
+                    *command,
+                    "color-swap",
+                    str(source),
+                    "--color",
+                    "#1482be",
+                    "--replacement",
+                    "#cc00ff80",
+                    "-o",
+                    str(edited),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
+            with Image.open(edited) as result:
+                assert result.getpixel((0, 0)) == (204, 0, 255, 255), (
+                    "Editing CLI alpha/color mismatch"
+                )
             emit(
                 dict(
+                    editing=True,
                     ok=True,
                     product="cli",
                     methods=len(METHODS),

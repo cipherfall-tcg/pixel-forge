@@ -3,12 +3,14 @@
 import hashlib
 import json
 import platform
+import re
 import subprocess
 import tarfile
 import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from macos_bundle import check_finder_launch, validate_bundle
 from macos_signing import signing_required, verify_app
@@ -47,6 +49,16 @@ def main():
                     source.extractall(folder)
             stage = next(p for p in folder.iterdir() if p.is_dir() and p.name != "__MACOSX")
             check_layout(stage, product, system)
+            for document in [stage / "README.md", *(stage / "docs").glob("*.md")]:
+                for reference in re.findall(r"\]\(([^)]+)\)", document.read_text(encoding="utf-8")):
+                    link = urlsplit(reference)
+                    if link.scheme or link.netloc or not link.path:
+                        continue
+                    target = (document.parent / unquote(link.path)).resolve()
+                    if not target.is_relative_to(stage.resolve()) or not target.is_file():
+                        raise RuntimeError(
+                            f"Broken packaged documentation link: {document.name}: {reference}"
+                        )
             if system == "macos":
                 validate_bundle(stage / app_name(product), product)
                 if signing_required(system):
@@ -59,6 +71,36 @@ def main():
             if system == "macos" and product == "gui":
                 check_finder_launch(stage / app_name(product))
             if product == "gui":
+                worker = (
+                    stage / app_name(product) / "Contents/MacOS/pixel-forge-worker"
+                    if system == "macos"
+                    else stage
+                    / "_internal"
+                    / ("pixel-forge-worker.exe" if system == "windows" else "pixel-forge-worker")
+                )
+                palette_target = folder / "native-palette.json"
+                response = subprocess.run(
+                    [str(worker)],
+                    input=json.dumps(
+                        dict(
+                            kind="palette_suggest",
+                            source=str(stage / "examples/robot.png"),
+                            target=str(palette_target),
+                            count=8,
+                            keep=[],
+                            max_mp=16,
+                        )
+                    ),
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=90,
+                )
+                if not json.loads(response.stdout.strip().splitlines()[-1]).get(
+                    "ok"
+                ) or not json.loads(palette_target.read_text()):
+                    raise RuntimeError("Frozen palette worker failed")
+                record["palette_worker_verified"] = True
                 # Exercise the real updater against the just-built native archive:
                 # digest, safe extraction, build metadata, executable version probe.
                 from unittest.mock import patch

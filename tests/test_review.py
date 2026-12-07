@@ -31,6 +31,7 @@ class ReviewTests(unittest.TestCase):
         self.w.set_effects(False)
 
     def tearDown(self):
+        self.w.project_dirty = False
         self.w.close()
         app.processEvents()
         self.temp.cleanup()

@@ -44,6 +44,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(len(self.window.session.nodes), 1, self.window.status.text())
 
     def tearDown(self):
+        self.window.project_dirty = False
         self.window.close()
         app.processEvents()
         self.folder.cleanup()

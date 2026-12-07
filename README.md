@@ -1,22 +1,71 @@
 # Cipherfall Pixel Forge
 
-Native desktop pixel-art conversion and visual comparison, with chainable CLI tools.
+A local artwork studio for pixel editing, color cleanup, upscaling, vectorization,
+and A/B comparison. Preserve originals, explore processing chains, and save
+portable editable projects or print-ready image exports.
 
-Pixel Forge runs locally. Add one or several images in the Files panel, generate
-effects, compare A/B,
-choose a result as the next input, and repeat. Each file keeps its own history and
-choices. Process files individually or batch effects across checked files, then
-export your chosen outputs or shortlists.
+![Pixel editor](docs/screenshots/editor.png)
 
 - [Download releases](https://github.com/cipherfall-tcg/pixel-forge/releases)
-- [GUI guide](docs/gui.md) · [CLI guide](docs/cli.md)
-- [Algorithms](docs/algorithms.md) · [Examples](examples/README.md)
-- [Mac signing setup](docs/macos-signing.md)
-- [Development and releases](docs/development.md) · [Third-party notices](THIRD_PARTY.md)
+- **[GUI README and guide](docs/gui.md)** — pixel tools, editing previews, projects, comparison and exports
+- **[Batch README and guide](docs/batch.md)** — shared edits, consistent palettes and multi-image exports
+- **[CLI README and guide](docs/cli.md)** — scriptable editing, conversions and chaining
+- [Runnable examples](examples/README.md) · [Algorithms](docs/algorithms.md)
+- [Troubleshooting](docs/troubleshooting.md) · [Development/releases](docs/development.md)
 
-## Source setup
+## Install the right download
 
-Python 3.12+, Node.js 22+, and npm are required for development (not packaged apps).
+GUI and CLI are separate, self-contained downloads for Windows x64, Linux x64,
+Apple Silicon and Intel Mac. Choose `pixel-forge-gui-…` for the app, or
+`pixel-forge-cli-…` for terminal commands. Python and Node are bundled.
+
+Extract the full archive. Mac GUI users open **Pixel Forge.app**; CLI users keep
+**Pixel Forge CLI.app** beside its `pixel-forge` launcher. Mac releases are signed
+and notarized. On Windows/Linux, keep the runtime files beside their launchers.
+Packaged GUI builds support **Help → Check for updates…** for stable releases.
+
+## GUI: edit, compare, and keep your work
+
+1. Open or drop images into Files.
+2. Use **Edit → Edit selected image…** for pencil/eraser, color sampling, alpha,
+   fill, selections, outlines, backgrounds, color swaps, and palette cleanup.
+3. Preview broad changes, then apply them as a new variant.
+4. Generate conversion effects and choose A/B preferences. Use a result as the
+   next input to extend the chain.
+5. **Save project** preserves the whole workspace. **Export selected image**
+   produces a PNG/SVG for printing or sharing.
+
+## Batch: consistent results across a collection
+
+Check multiple files, then choose **Process → Edit checked images…**. Preview on
+one representative image and reuse the same parameters/mapping across the batch.
+For palettes, lock important colors before suggesting merges. Review each result,
+mark batch export choices, then use **File → Batch export**.
+
+![Batch preview](docs/screenshots/batch-edit.png)
+
+## CLI: chainable file operations
+
+```sh
+pixel-forge palette examples/robot.png --count 8 -o palette.json
+pixel-forge reduce-palette examples/robot.png --mapping palette.json -o output
+pixel-forge add-outline output/robot.reduce-palette.png --color '#ffffff' --width 2 -o output
+pixel-forge pixelpure output/robot.reduce-palette.add-outline.png -o output
+pixel-forge nearest-neighbor output/robot.reduce-palette.add-outline.pixelpure.svg --scale 4 -o output
+```
+
+![CLI editing commands](docs/screenshots/cli-edit.png)
+
+Outputs append operation names and preserve original files. Use PNG when alpha
+matters, color-based background removal for flat backgrounds, and Pixelpure SVG
+for exact scalable pixel shapes. Smooth tracing changes contours; compare before
+choosing it. General SVGs need an explicit rasterization size for pixel editing.
+See the guides for all options and [public synthetic examples](examples/README.md).
+No Cipherfall card artwork is distributed with this repository.
+
+## Develop from source
+
+Python 3.12+, Node.js 22+, npm, and uv are required only for development:
 
 ```sh
 uv sync --group dev
@@ -25,34 +74,6 @@ uv run pixel-forge-gui
 uv run pixel-forge --help
 ```
 
-GUI and CLI are separate downloads for each OS/CPU:
-
-- **`pixel-forge-gui-…`**: desktop app, with no public CLI executable.
-- **`pixel-forge-cli-…`**: terminal commands, with no desktop GUI launcher.
-
-Each archive includes its own Python/Node runtime and conversion libraries.
-Extract the entire archive; keep each product and its runtime files together.
-Both Mac products are signed and notarized in release builds.
-
-## CLI quick start
-
-```sh
-pixel-forge pixelpure original.png
-pixel-forge nearest-neighbor original.pixelpure.svg --scale 4
-pixel-forge smooth original.pixelpure.nnup.svg
-pixel-forge compare original.png -o comparisons
-```
-
-Inputs: PNG, JPEG and generated SVG. Operations preserve originals and append
-operation tokens to output filenames. A public synthetic example is provided in
-`examples/`; no Cipherfall card artwork is included.
-
-## License
-
-Copyright (C) 2026 Cipherfall. The project's own code and documentation are
-licensed under GNU AGPL-3.0-or-later. Dependencies retain their licenses; see
-[LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
-
-Packaged GUI builds include **Help → Check for updates…** with daily update
-notifications, verified downloads, and user-approved installation/restart. See
-[the GUI update guide](docs/gui.md#updating-pixel-forge).
+The project code/documentation are GNU AGPL-3.0-or-later. Copyright © 2026
+Cipherfall. See [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md), and
+[Mac signing setup](docs/macos-signing.md).

@@ -32,12 +32,44 @@ def execute(request):
     os.environ["PIXEL_FORGE_RENDERER"] = "qt"
     kind = request.get("kind", "convert")
     source = Path(request["source"])
+    extra = {}
     if kind == "convert":
         path = dispatch(
             request["method"],
             source,
             Path(request["target"]),
             request.get("params", {}),
+        )
+    elif kind in ("palette_analyze", "palette_suggest"):
+        from . import editing
+
+        image = editing.load(source, max_mp=request.get("max_mp", 128))
+        data = (
+            editing.palette(image)
+            if kind == "palette_analyze"
+            else editing.suggest_palette(image, request.get("count", 16), request.get("keep", []))
+        )
+        target = Path(request["target"])
+        target.write_text(json.dumps(data), encoding="utf-8")
+        return dict(path=str(target), size=list(image.size), preview=None)
+    elif kind == "edit":
+        from .editing import edit_file, load, suggest_palette
+
+        params = dict(request.get("params", {}))
+        if request["operation"] == "reduce_palette" and "mapping" not in params:
+            params["mapping"] = suggest_palette(
+                load(source, size=request.get("raster_size"), max_mp=request.get("max_mp", 16)),
+                int(params.get("count", 16)),
+                params.get("keep", []),
+            )
+        extra["edit_params"] = params
+        path = edit_file(
+            source,
+            request["target"],
+            operation=request["operation"],
+            max_mp=request.get("max_mp", 16),
+            raster_size=request.get("raster_size"),
+            **params,
         )
     elif kind == "export-png":
         target = Path(request["target"])
@@ -67,6 +99,7 @@ def execute(request):
         size=size,
         bytes=path.stat().st_size,
         preview=request.get("preview"),
+        **extra,
     )
 
 

@@ -19,6 +19,23 @@ def main():
     if args == ["--version"]:
         print(__version__)
         return 0
+    from .editing import OPERATIONS
+
+    if args and args[0] in [o.replace("_", "-") for o in OPERATIONS] + ["palette"]:
+        from .editing import main as editing_main
+
+        return editing_main(args)
+    if args in (["--help"], ["-h"]):
+        from .artwork import parser
+
+        cli = parser()
+        cli.epilog = (
+            "Editing commands: "
+            + ", ".join(o.replace("_", "-") for o in OPERATIONS)
+            + ", palette. Use pixel-forge COMMAND --help for options."
+        )
+        cli.print_help()
+        return 0
     from .artwork import main as artwork_main
 
     return artwork_main(args)

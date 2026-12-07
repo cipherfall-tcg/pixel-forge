@@ -79,9 +79,9 @@ QPushButton[tone="quiet"]:disabled { color: #47576e; }
 QToolButton#saveButton::menu-button { border-left: 1px solid #087d95; width: 25px; }
 QToolButton#saveButton { padding-right: 30px; }
 QCheckBox { font-size: 12pt; spacing: 8px; color: #b7d6ef; padding: 3px 0px; }
-QCheckBox::indicator { width: 20px; height: 20px; border: 1px solid #4a5e78;
+QTableView::indicator, QCheckBox::indicator { width: 20px; height: 20px; border: 1px solid #4a5e78;
                       border-radius: 4px; background: #080e19; }
-QCheckBox::indicator:checked { background: #00e5ff; border: 1px solid #8df8ff; image: url("CHECK_IMAGE"); }
+QTableView::indicator:checked, QCheckBox::indicator:checked { background: #00e5ff; border: 1px solid #8df8ff; image: url("CHECK_IMAGE"); }
 QCheckBox::indicator:hover { border-color: #00e5ff; }
 QComboBox, QSpinBox, QDoubleSpinBox { background: #080e19; color: #d8eeff; border: 1px solid #35465f;
     border-radius: 5px; padding: 6px 8px; min-height: 18px; selection-background-color: #16546a; }

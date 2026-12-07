@@ -85,3 +85,24 @@ backup to the original name. The `.pixel-forge-update-…/install.log` file besi
 the installation records installer errors. Once the new version works, old
 backups and update staging folders can be deleted. Downloads can also be
 installed manually from the GitHub release page.
+
+## Editing and projects
+
+Use **Keep draft and close** to retain uncommitted edits, then **Save project** to
+write them to disk. Exporting a PNG/SVG does not save editable history. Finish or
+cancel active processing before saving a project. New/Open project and app updates
+resolve unsaved changes before continuing. If saving fails, the existing project
+file is retained. Unsupported project schemas, unsafe archive paths, oversized
+assets, missing references and corrupt images are rejected before replacing the
+current workspace.
+
+If a background removal erases too much, undo, lower the tolerance and leave
+all-matching mode off. Remove a flat background before outlining an opaque image.
+Outline removal cannot recover pixels hidden beneath an imported outline: preview
+its boundary/color match carefully. Palette reduction preserves alpha and ignores
+fully transparent pixels. General SVGs require an explicit rasterization size;
+Pixelpure SVGs expose their native source grid.
+
+The editor's undo memory budget is 256 MiB of changed pixels. Very large edits can
+discard oldest undo records; an indicator appears. Save projects and keep source
+variants before making broad changes. Projects embed at most 3 GiB of assets.

@@ -102,8 +102,8 @@ def main():
 
 {changes}
 
-Existing installations need one manual GUI download to receive the updater.
-Future stable releases can be checked, downloaded, and installed from Help → Check for updates.
+Versions before 0.1.5 need one manual GUI download to receive the updater.
+Version 0.1.5 and later can check, download, and install stable releases from Help → Check for updates.
 
 GUI and CLI are separate downloads. Choose `pixel-forge-gui-...` for the desktop
 app, or `pixel-forge-cli-...` for terminal commands, matching your OS and CPU.
@@ -119,6 +119,7 @@ frozen-runtime smoke tests and extracted-archive checks before publication.
 
 - [GUI guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/gui.md)
 - [CLI guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/cli.md)
+- [Batch guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/batch.md)
 - [First launch and troubleshooting](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/troubleshooting.md)
 
 Mac apps are Developer ID signed, notarized by Apple, and include stapled tickets.
