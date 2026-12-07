@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added print-ready PNG exports with physical card sizes, DPI metadata, bleed and
+  safe-area previews, plus paginated A4/Letter/A3 PDF proof sheets with crop marks.
+- Added editable text layers with font/style/color/position controls and undo/redo.
+  Applied layers persist in projects and recovery; print exports re-render lettering
+  at the destination resolution and keep vector text in PDF proofs.
+- Added named processing recipes that preserve effect order and parameters, replay
+  whole chains on current or checked inputs, and keep per-stage history and results.
 - Added automatic recovery snapshots for projects and open editing drafts, with
   startup recovery after a crash, preserved undo/redo, and per-instance protection.
 - Redesigned the Mac installer background with the forge icon, a navy pixel grid,

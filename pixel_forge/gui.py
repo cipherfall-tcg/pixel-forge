@@ -61,6 +61,8 @@ from .runtime import worker_command
 from .theme import ACCENT, BACKGROUND, MUTED, TEXT
 from .widgets import AnimatedProgressBar
 from .workspace_editing import EditingProjectMixin
+from .workspace_printing import PrintMixin
+from .workspace_recipes import RecipeMixin
 
 
 class ImageView(QGraphicsView):
@@ -202,7 +204,7 @@ class FileDropButton(QPushButton):
             event.acceptProposedAction()
 
 
-class Window(EditingProjectMixin, QMainWindow):
+class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Cipherfall Pixel Forge {__version__}[*]")
@@ -726,6 +728,8 @@ class Window(EditingProjectMixin, QMainWindow):
         splitter.addWidget(right)
         splitter.setSizes([220, 920, 300])
         self.install_edit_commands()
+        self.install_recipe_commands()
+        self.install_print_commands()
         toolbar.insertAction(fit_action, self.command_actions["edit_image"])
         self.change_background("Black")
         self.update_batch_controls()
@@ -777,6 +781,18 @@ class Window(EditingProjectMixin, QMainWindow):
             self.command_actions["edit_batch"].setEnabled(
                 bool(self.selected_workspaces()) and selected and not busy
             )
+        if "save_recipe" in self.command_actions:
+            self.command_actions["save_recipe"].setEnabled(
+                selected and bool(self.session.nodes[self.session.selected].parent) and not busy
+            )
+            self.command_actions["run_recipe"].setEnabled(
+                self.session.input in self.session.nodes and not busy
+            )
+            self.command_actions["batch_recipe"].setEnabled(
+                bool(self.selected_workspaces()) and not busy
+            )
+        if "print_export" in self.command_actions:
+            self.command_actions["print_export"].setEnabled(selected and not busy)
 
     def set_effects(self, checked):
         for checkbox in self.method_checks.values():
@@ -956,7 +972,10 @@ class Window(EditingProjectMixin, QMainWindow):
         contexts = [context for _, context in self.queue]
         if self.current:
             contexts.append(self.current[1])
-        return any(c["workspace"] == workspace_id for c in contexts)
+        return any(
+            c["workspace"] == workspace_id or workspace_id in c.get("dependent_workspaces", [])
+            for c in contexts
+        )
 
     def remove_file(self):
         self.remove_workspaces([self.workspace.id])
@@ -1024,9 +1043,27 @@ class Window(EditingProjectMixin, QMainWindow):
             self.update_batch_controls()
             return
         request, context = self.queue.popleft()
-        self.current = (request, context)
         workspace = self.workspaces[context["workspace"]]
+        if context.get("recipe_run"):
+            try:
+                request = self.recipe_request(workspace, context)
+            except (OSError, ValueError, KeyError) as error:
+                self.fail_recipe(workspace, request, context, str(error))
+                self.jobs_done += 1
+                self.progress.setValue(self.jobs_done)
+                self.update_file(workspace)
+                self.status.setText(workspace.source.name + ": " + workspace.status)
+                self.update_batch_controls()
+                QTimer.singleShot(0, self.next_job)
+                return
+        self.current = (request, context)
         workspace.status = "Processing: " + context.get("label", request["kind"])
+        if context.get("recipe_run"):
+            workspace.status = (
+                f"{context['recipe_name']} · step {context['recipe_step']}/{context['recipe_count']}"
+                + " · "
+                + context["label"]
+            )
         self.update_file(workspace)
         self.status.setText(workspace.source.name + ": " + workspace.status)
         process = QProcess(self)
@@ -1078,7 +1115,7 @@ class Window(EditingProjectMixin, QMainWindow):
             if code or not result.get("ok"):
                 raise ValueError(result.get("error", "Worker failed"))
             if context["kind"] == "export":
-                workspace.status = "PNG exported: " + result["path"]
+                workspace.status = context.get("label", "Image") + " exported: " + result["path"]
             else:
                 node = Node(
                     Path(result["path"]),
@@ -1086,16 +1123,25 @@ class Window(EditingProjectMixin, QMainWindow):
                     tuple(result["size"]),
                     parent=context.get("parent"),
                     method=context.get("method", "original"),
-                    params=context.get("params", {}),
+                    params=result.get("edit_params", context.get("params", {})),
+                    id=context.get("node_id", uuid.uuid4().hex),
                     preview=Path(result["preview"]),
                 )
                 session.add(node)
                 if context["kind"] == "import":
                     session.input = node.id
+                elif context.get("recipe_run"):
+                    session.selected = node.id
+                    session.rounds.setdefault(context["parent"], []).append(node.id)
+                    workspace.round_results.append(node.id)
+                    if context["recipe_step"] == context["recipe_count"]:
+                        workspace.chosen = node.id
                 else:
                     if context["kind"] == "edit":
                         if context.get("draft_source"):
                             workspace.editor_drafts.pop(context["draft_source"], None)
+                        if context.get("layer_document"):
+                            workspace.layer_documents[node.id] = context["layer_document"]
                         workspace.comparison = None
                         workspace.round_results = session.rounds.get(context["parent"], []).copy()
                         session.selected = node.id
@@ -1111,13 +1157,15 @@ class Window(EditingProjectMixin, QMainWindow):
                 workspace.status = "Ready: " + node.label
                 if workspace is self.workspace:
                     self.add_tree_node(node)
-                    if context["kind"] in ("import", "edit"):
+                    if context["kind"] in ("import", "edit", "recipe"):
                         self.update_input()
                         self.select_node(node.id)
         except Exception as exc:
             message = str(exc) or self.stderr.decode(errors="replace")[-800:]
             workspace.status = "Failed: " + context.get("label", request["kind"]) + " — " + message
-            if context["kind"] in ("convert", "edit"):
+            if context.get("recipe_run"):
+                self.fail_recipe(workspace, request, context, message)
+            elif context["kind"] in ("convert", "edit"):
                 workspace.failed.append((request, context))
                 pending = context.get("pending")
                 if pending and workspace.review:
@@ -1130,7 +1178,12 @@ class Window(EditingProjectMixin, QMainWindow):
         self.progress.setValue(self.jobs_done)
         remaining = any(c["workspace"] == workspace.id for _, c in self.queue)
         if not remaining:
-            if workspace.failed:
+            if context.get("recipe_run"):
+                if not workspace.failed:
+                    workspace.status = (
+                        f"Recipe “{context['recipe_name']}” complete · ready for export"
+                    )
+            elif workspace.failed:
                 workspace.status = f"{len(workspace.failed)} effects failed · retry available"
             elif context["kind"] == "convert":
                 workspace.status = f"Ready · {len(workspace.round_results)} variants"
@@ -1755,8 +1808,16 @@ class Window(EditingProjectMixin, QMainWindow):
             self, "Export PNG", node.path.stem + ".png", "PNG (*.png)"
         )
         if target:
+            asset = self.print_asset(self.workspace, node)
             self.enqueue(
-                dict(kind="export-png", source=str(node.path), target=target, width=width),
+                dict(
+                    kind="export-png",
+                    source=asset["source"],
+                    target=target,
+                    width=width,
+                    text_layers=asset.get("layers", []),
+                    max_mp=self.limit.value(),
+                ),
                 dict(kind="export", label="PNG export"),
             )
 
@@ -1791,14 +1852,20 @@ class Window(EditingProjectMixin, QMainWindow):
                     self.workspace.review.pool.append(pending)
                     self.workspace.review.queue.append(pending)
                 self.workspace.pending[pending] = context["label"]
-            Path(request["target"]).unlink(missing_ok=True)
+            if request.get("target"):
+                Path(request["target"]).unlink(missing_ok=True)
             self.enqueue(request, context)
+            for tail_request, tail_context in context.pop("recipe_tail", []):
+                self.enqueue(tail_request, tail_context)
 
     def cancel(self):
         self.progress.set_active(False)
         affected = {c["workspace"] for _, c in self.queue}
+        recipe_workspaces = {c["workspace"] for _, c in self.queue if c.get("recipe_run")}
         if self.current:
             affected.add(self.current[1]["workspace"])
+            if self.current[1].get("recipe_run"):
+                recipe_workspaces.add(self.current[1]["workspace"])
         self.queue.clear()
         if self.process:
             process = self.process
@@ -1820,7 +1887,7 @@ class Window(EditingProjectMixin, QMainWindow):
         self.current = None
         for key in affected:
             workspace = self.workspaces[key]
-            if workspace.round_input in workspace.session.nodes:
+            if key not in recipe_workspaces and workspace.round_input in workspace.session.nodes:
                 workspace.session.rounds[workspace.round_input] = workspace.round_results.copy()
             workspace.review_paused = True
             workspace.status = "Canceled · completed results kept"

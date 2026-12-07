@@ -123,10 +123,77 @@ def main():
             assert window.write_project(project), "Packaged project save failed"
             assert window.open_project_path(project), "Packaged project open failed"
             assert window.workspace.editor_drafts, "Editing draft was lost"
+            from . import recipes
+
+            recipe_file = folder / "recipes.json"
+            steps = [
+                {"method": "nearest_neighbor", "params": {"scale": 2}},
+                {"method": "pixelpure", "params": {}},
+            ]
+            recipes.update("Smoke chain", steps, path=recipe_file)
+            window.run_recipe(
+                "Smoke chain",
+                recipes.load(recipe_file)["Smoke chain"],
+                list(window.workspaces.values()),
+            )
+            wait()
+            for workspace in window.workspaces.values():
+                assert not workspace.failed, str(workspace.failed)
+                assert recipes.capture(workspace.session, workspace.chosen)[-2:] == steps
+            from PySide6.QtCore import QTimer
+
+            text_errors = []
+
+            def add_lettering():
+                dialog = window.active_editor[2]
+                try:
+                    dialog.text_panel.add()
+                    dialog.text_panel.text.setPlainText("PF")
+                    dialog.text_panel.fields["size"].setValue(4)
+                    dialog.text_panel.fields["x"].setValue(2)
+                    dialog.text_panel.fields["y"].setValue(2)
+                    dialog.finish()
+                except Exception as error:
+                    text_errors.append(str(error))
+                    dialog.done(0)
+
+            QTimer.singleShot(0, add_lettering)
+            window.edit_image()
+            wait()
+            assert not text_errors, str(text_errors)
+            layered = window.session.selected
+            assert window.workspace.layer_documents[layered]["text_layers"]
+            assert window.write_project(project)
+            assert window.open_project_path(project)
+            assert window.workspace.layer_documents[layered]["text_layers"][0]["text"] == "PF"
+            from .printing import PrintSpec
+
+            spec = PrintSpec(dpi=72)
+            asset = window.print_asset(window.workspace, window.session.nodes[layered])
+            for output_format in ("png", "pdf"):
+                window.enqueue(
+                    dict(
+                        kind="print-export",
+                        source=asset["source"],
+                        assets=[asset],
+                        target=str(folder / ("print." + output_format)),
+                        format=output_format,
+                        spec=spec.state(),
+                        max_mp=16,
+                    ),
+                    dict(kind="export", label="Print " + output_format),
+                )
+            wait()
+            assert (folder / "print.pdf").read_bytes().startswith(b"%PDF")
+            with Image.open(folder / "print.png") as printed:
+                assert printed.size == spec.pixels
             result = dict(
                 ok=True,
                 editing=True,
                 projects=True,
+                recipes=True,
+                text_layers=True,
+                print_exports=True,
                 product="gui",
                 methods=12,
                 branching=True,

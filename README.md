@@ -8,7 +8,7 @@ portable editable projects or print-ready image exports.
 
 - [Download releases](https://github.com/cipherfall-tcg/pixel-forge/releases)
 - **[GUI README and guide](docs/gui.md)** — pixel tools, editing previews, projects, comparison and exports
-- **[Batch README and guide](docs/batch.md)** — shared edits, consistent palettes and multi-image exports
+- **[Batch README and guide](docs/batch.md)** — named recipes, shared edits, consistent palettes and multi-image exports
 - **[CLI README and guide](docs/cli.md)** — scriptable editing, conversions and chaining
 - [Runnable examples](examples/README.md) · [Algorithms](docs/algorithms.md)
 - [Troubleshooting](docs/troubleshooting.md) · [Development/releases](docs/development.md)
@@ -37,12 +37,21 @@ Packaged GUI builds support **Help → Check for updates…** for stable release
 5. **Save project** preserves the whole workspace. **Export selected image**
    produces a PNG/SVG for printing or sharing.
 
+Add clean lettering through **Editable text layers** in the editor. Applied layers
+remain editable in projects and crash recovery. **File → Print-ready export…**
+sets card dimensions, DPI, bleed and safe areas, then exports PNGs or PDF proof
+sheets with crop marks. See the [GUI guide](docs/gui.md) for the full workflow.
+
 ## Batch: consistent results across a collection
 
 Check multiple files, then choose **Process → Edit checked images…**. Preview on
 one representative image and reuse the same parameters/mapping across the batch.
 For palettes, lock important colors before suggesting merges. Review each result,
 mark batch export choices, then use **File → Batch export**.
+
+To reuse a whole processing chain, select its final variant and use **Process →
+Recipes → Save selected chain as recipe…**. Apply that named recipe to the current
+input or all checked images; each step uses the preceding result and saved settings.
 
 ![Batch preview](docs/screenshots/batch-edit.png)
 

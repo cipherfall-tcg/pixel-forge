@@ -33,7 +33,21 @@ def execute(request):
     kind = request.get("kind", "convert")
     source = Path(request["source"])
     extra = {}
-    if kind == "convert":
+    if kind == "print-export":
+        from .printing import PrintSpec, export_pdf, export_png
+
+        spec = PrintSpec.from_dict(request["spec"])
+        if request["format"] == "pdf":
+            return export_pdf(
+                request["assets"], request["target"], spec, max_mp=request.get("max_mp", 128)
+            )
+        if request["format"] != "png" or len(request["assets"]) != 1:
+            raise ValueError("Invalid print export format")
+        path = export_png(
+            request["assets"][0], request["target"], spec, max_mp=request.get("max_mp", 128)
+        )
+        return dict(path=str(path), size=list(spec.pixels))
+    elif kind == "convert":
         path = dispatch(
             request["method"],
             source,
@@ -73,7 +87,19 @@ def execute(request):
         )
     elif kind == "export-png":
         target = Path(request["target"])
-        if source.suffix.lower() == ".svg":
+        if request.get("text_layers"):
+            from .text_layers import render
+
+            base = artwork.read_image(source)
+            height = max(1, round(base.height * request["width"] / base.width))
+            image = render(
+                base,
+                request["text_layers"],
+                (request["width"], height),
+                smooth=True,
+                max_mp=request.get("max_mp", 128),
+            )
+        elif source.suffix.lower() == ".svg":
             root = ET.fromstring(source.read_bytes())
             ratio = request["width"] / float(root.attrib["width"])
             image = artwork.render(source.read_bytes(), ratio)

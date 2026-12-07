@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 
 from .model import Comparison, Node, Workspace
 
-SCHEMA = 1
+SCHEMA = 2
 MAX_BYTES = 3 * 1024 * 1024 * 1024
 
 
@@ -140,6 +140,7 @@ def save_project(path, workspaces, active, settings):
                         shortlist_only=workspace.shortlist_only,
                         checked=getattr(workspace, "checked", True),
                         drafts=stash(workspace.editor_drafts),
+                        layer_documents=stash(workspace.layer_documents),
                     )
                 )
             manifest = dict(
@@ -193,7 +194,7 @@ def load_project(path):
             if archive.getinfo("project.json").file_size > 16 * 1024 * 1024:
                 raise ValueError("Project manifest too large")
             data = json.loads(archive.read("project.json"))
-            if data.get("format") != "pixel-forge" or data.get("schema") != SCHEMA:
+            if data.get("format") != "pixel-forge" or data.get("schema") not in (1, SCHEMA):
                 raise ValueError("Unsupported project format/version")
 
             def read(name):
@@ -341,11 +342,22 @@ def load_project(path):
                     if key not in nodes:
                         raise ValueError("Invalid editor draft source")
                     EditDocument.restore(draft)
+                workspace.layer_documents = restore(item.get("layer_documents", {}))
+                if not isinstance(workspace.layer_documents, dict):
+                    raise ValueError("Invalid text layer documents")
+                for key, document in workspace.layer_documents.items():
+                    if key not in nodes:
+                        raise ValueError("Invalid text layer source")
+                    EditDocument.restore(document)
                 workspace.status = "Project restored"
                 workspace.review_paused = True
             settings = data.get("settings", {})
             if not isinstance(settings, dict):
                 raise ValueError("Invalid project settings")
+            if "print_settings" in settings:
+                from .printing import PrintSpec
+
+                PrintSpec.from_dict(settings["print_settings"])
             import math
 
             factor = float(settings.get("factor", 4))

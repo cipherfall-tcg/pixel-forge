@@ -171,6 +171,7 @@ class Workspace:
     chosen: str | None = None
     status: str = "Import queued"
     editor_drafts: dict = field(default_factory=dict)
+    layer_documents: dict = field(default_factory=dict)
     view_state: list = field(default_factory=list)
     shortlist_only: bool = False
     review: Comparison | None = None

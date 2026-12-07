@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import editing
+from . import editing, text_layers
 from .edit_document import EditDocument
 from .runtime import worker_command
 from .widgets import AnimatedProgressBar
@@ -60,6 +60,7 @@ class PixelCanvas(QWidget):
         self.before_view = False
         self.preview_image = None
         self.pan_last = None
+        self.print_guides = None
         self.setMouseTracking(True)
         self.refresh()
 
@@ -67,7 +68,11 @@ class PixelCanvas(QWidget):
         self.bitmap = qimage(
             self.document.original
             if self.before_view
-            else (self.preview_image if self.preview_image is not None else self.document.image)
+            else (
+                text_layers.render(self.preview_image, self.document.text_layers)
+                if self.preview_image is not None
+                else self.document.composite()
+            )
         )
         self.resize(round(self.bitmap.width() * self.zoom), round(self.bitmap.height() * self.zoom))
         self.update()
@@ -114,6 +119,20 @@ class PixelCanvas(QWidget):
             painter.drawRect(
                 QRectF(a * self.zoom, b * self.zoom, (c - a) * self.zoom, (d - b) * self.zoom)
             )
+        if self.print_guides is not None:
+            from .printing import paint_guides, placement
+
+            painter.save()
+            placed = placement(
+                self.document.image.size,
+                QRectF(0, 0, *self.print_guides.outer_mm),
+                self.print_guides.fit,
+            )
+            ratio = self.width() / placed.width()
+            painter.translate(-placed.x() * ratio, -placed.y() * ratio)
+            painter.scale(ratio, ratio)
+            paint_guides(painter, self.print_guides, ratio)
+            painter.restore()
 
     def pixel(self, event):
         x = int(event.position().x() / self.zoom)
@@ -585,6 +604,23 @@ class EditorDialog(QDialog):
         panel = QWidget()
         side = QVBoxLayout(panel)
         self.operations = OperationControls()
+        from .text_ui import TextLayerPanel
+
+        self.text_panel = TextLayerPanel(self.document)
+        self.text_toggle = QPushButton("Edit text layers")
+        self.text_toggle.setCheckable(True)
+        self.text_toggle.setChecked(bool(self.document.text_layers))
+        self.text_toggle.toggled.connect(self.text_panel.setVisible)
+        self.text_panel.setVisible(bool(self.document.text_layers))
+        side.addWidget(self.text_toggle)
+        add_text = QPushButton("Add text layer")
+        add_text.clicked.connect(self.text_panel.add)
+        side.addWidget(add_text)
+        side.addWidget(self.text_panel)
+        self.text_panel.changed.connect(self.text_changed)
+        self.guides = QCheckBox("Show print trim / safe-area guides")
+        self.guides.toggled.connect(self.toggle_print_guides)
+        side.addWidget(self.guides)
         side.addWidget(self.operations)
         self.operations.palette_button.clicked.connect(self.palette)
         self.preview_button = QPushButton("Preview operation")
@@ -628,6 +664,7 @@ class EditorDialog(QDialog):
         bottom.addWidget(self.redo_button)
         self.status = QLabel("Paint exact pixels; eyedropper samples RGBA.")
         self.status.setWordWrap(True)
+        self.text_panel.error.connect(self.status.setText)
         bottom.addWidget(self.status, 1)
         self.apply = QPushButton("Apply as new variant")
         self.apply.clicked.connect(self.finish)
@@ -709,10 +746,24 @@ class EditorDialog(QDialog):
         self.operations.mapping = None
         self.draft_changed.emit()
 
+    def text_changed(self):
+        if self.document.text_layers:
+            self.text_toggle.setChecked(True)
+        self.changed()
+
+    def toggle_print_guides(self, checked):
+        from .printing import PrintSpec
+
+        self.canvas.print_guides = (
+            PrintSpec.from_dict(getattr(self.parent(), "print_settings", {})) if checked else None
+        )
+        self.canvas.update()
+
     def undo(self):
         if self.process or self.preview is not None:
             return
         self.document.undo()
+        self.text_panel.sync()
         self.deselect()
         self.changed()
 
@@ -720,13 +771,15 @@ class EditorDialog(QDialog):
         if self.process or self.preview is not None:
             return
         self.document.redo()
+        self.text_panel.sync()
         self.deselect()
         self.changed()
 
     def local_operation(self, operation, params):
         try:
             image = editing.apply(self.document.image, operation, params, max_mp=self.max_mp)
-            self.document.replace(image)
+            self.document.replace(image, layers=self.operation_layers(operation, params))
+            self.text_panel.sync()
             self.deselect()
             self.changed()
         except Exception as error:
@@ -737,6 +790,20 @@ class EditorDialog(QDialog):
             self.local_operation("crop", {"bounds": self.canvas.selection})
         else:
             self.status.setText("Draw a rectangular selection first.")
+
+    def operation_layers(self, operation, params):
+        dx = dy = 0
+        if operation == "crop":
+            dx, dy = (-params["bounds"][0], -params["bounds"][1])
+        elif operation == "trim":
+            box = self.document.image.getchannel("A").getbbox()
+            if box:
+                dx, dy = -box[0], -box[1]
+        elif operation == "pad":
+            dx = dy = int(params.get("padding", 1))
+        elif operation == "add_outline" and params.get("expand", True):
+            dx = dy = int(params.get("width", 1))
+        return text_layers.translated(self.document.text_layers, dx, dy)
 
     def palette(self):
         if self.process:
@@ -787,6 +854,7 @@ class EditorDialog(QDialog):
         process.errorOccurred.connect(lambda error: self.preview_failed(process, error))
         self.preview_params = (operation, params)
         self.canvas.setEnabled(False)
+        self.text_panel.setEnabled(False)
         self.preview_button.setEnabled(False)
         self.apply.setEnabled(False)
         self.processing.setValue(0)
@@ -806,6 +874,7 @@ class EditorDialog(QDialog):
         self.preview_button.setEnabled(True)
         self.canvas.setEnabled(True)
         self.apply.setEnabled(True)
+        self.text_panel.setEnabled(self.preview is None)
 
     def preview_finished(self, process, target, code):
         if self.process is not process:
@@ -859,15 +928,19 @@ class EditorDialog(QDialog):
         self.apply.setEnabled(True)
         self.canvas.setEnabled(True)
         self.canvas.refresh()
+        self.text_panel.setEnabled(True)
 
     def accept_preview(self):
         if self.preview is None:
             return
-        self.document.replace(self.preview)
+        operation, params = self.preview_params
+        self.document.replace(self.preview, layers=self.operation_layers(operation, params))
+        self.text_panel.sync()
         self.preview = None
         self.canvas.preview_image = None
         self.apply_operation.setEnabled(False)
         self.canvas.setEnabled(True)
+        self.text_panel.setEnabled(True)
         self.deselect()
         self.changed()
         self.status.setText("Operation applied. Undo is available.")
@@ -880,7 +953,7 @@ class EditorDialog(QDialog):
             return
         self.applied = True
         self.output_svg = self.svg.isChecked()
-        self.result = self.document.image.copy()
+        self.result = self.document.composite()
         self.accept()
 
     def keep_draft(self):

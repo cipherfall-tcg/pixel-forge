@@ -31,7 +31,8 @@ versions. Artwork viewing backgrounds remain neutral.
 - **View:** Fit to window and actual size (100%). Preview backgrounds are beside
   the comparison heading and never affect exported images.
 - **Process:** Generate effects for the current image or checked images, use a
-  variant as the next input, retry failed effects, and cancel processing.
+  variant as the next input, save/apply named recipes, retry failed effects, and
+  cancel processing. See the [batch recipe workflow](batch.md#gui-save-and-replay-processing-recipes).
 - **Compare:** Prefer A/B, tie, skip, swap, compare with reference images, and hide
   method labels.
 - **Help:** Check for updates and view the app version/license.
@@ -68,6 +69,62 @@ Saving, explicitly discarding/replacing a project, or closing normally removes
 that window's recovery copy. Canceling an editor discards that editing session
 and preserves any previously kept draft. Autosave failures appear in the workspace
 status and are retried after 30 seconds; use **Save project** to save manually.
+
+## Editable text layers
+
+Finish the conversion chain on artwork without lettering, then select its final
+variant and choose **Edit → Edit selected image…**. Choose **Add text layer**,
+type the lettering, and choose an installed font, size in artwork
+pixels, RGBA color, bold/italic style, text-box width and alignment. X/Y place the
+top-left of the text box. Text wraps inside that width; manual line breaks work.
+Use **Raise**/**Lower** to change stacking and **Visible** to hide a layer.
+
+Text remains separate from artwork pixels. Pixel operations affect the artwork;
+crop, trim, padding and expanded outlines move the text boxes with the artwork.
+Undo/redo includes layer edits, deletion, ordering and geometry changes. **Show
+print trim / safe-area guides** overlays the current print-export geometry in the
+editor without changing the image. Set the physical layout in print export first.
+
+**Apply as new variant** saves a rendered result and preserves its editable layers.
+Reopen that variant in the editor to change the lettering. **Keep draft and close**
+keeps unfinished text without changing the applied variant or its exports. Projects
+and autosave recovery retain both applied layers and unfinished drafts. Project
+schema 2 stores this data; older schema 1 projects still open in the new app.
+
+**Export selected as PNG…** re-renders applied lettering at the requested pixel
+width. Image files contain flattened artwork; save a `.pixelforge` project to keep
+layers editable. Further conversion effects create flattened result variants;
+return to the layered variant to edit its text. Fonts use the installed system
+fonts: projects store font names, so install the same fonts on another computer
+to preserve the intended appearance.
+
+## Print-ready exports and proof sheets
+
+Choose **File → Print-ready export…** or the export button's menu. Set trim width
+and height in millimeters, DPI, bleed on each edge and a safe-area inset measured
+from the trim line. The preview shows cyan trim and gold safe-area guides. Content
+outside trim is bleed. For example, a 63 × 88 mm card with 3 mm bleed exports a
+69 × 94 mm image, or 815 × 1110 pixels at 300 DPI.
+
+**Fill bleed area** scales uniformly and crops edges to cover the full bleed area.
+**Fit whole image** preserves all artwork with transparent margins. Review the
+preview so important content stays within the safe area. Nearest-neighbor artwork
+scaling is the default; **Smooth artwork scaling** changes interpolation. Text is
+drawn again at export resolution rather than enlarged from a flattened preview.
+
+- **PNG with DPI metadata** writes the full bleed dimensions and resolution
+  metadata. Preview guides are omitted from PNG artwork.
+- **PDF proof sheet with crop marks** lays out cards at their physical size on
+  A4, Letter or A3, with page orientation, margin and spacing controls. Crop marks
+  stay outside the artwork. Trim/safe-area overlays on the proof are optional.
+  Lettering remains vector text in the PDF. Print at **100% / actual size**.
+- **Chosen results for checked images** exports each checked image's chosen batch
+  result. Choose a result for every checked image first. Multiple PNGs use an
+  output folder and distinct names; PDF output automatically adds pages.
+
+The megapixel limit applies to each rasterized card. Print setup is saved with the
+project and included in recovery. Exports preserve original artwork and history
+files. Output is RGB PNG or a PDF proof sheet; these are not CMYK/PDF-X press files.
 
 ## Add files and generate
 

@@ -162,7 +162,9 @@ Alpha is independent of palette RGB. Contiguous actions use four-connected spans
 
 Editor strokes record changed-region patches through `EditDocument` with a 256 MiB
 undo/redo budget. Workspace editor drafts are keyed by their source node. Project
-schema 1 is a `.pixelforge` ZIP with a `project.json` manifest and embedded assets.
+schema 2 is a `.pixelforge` ZIP with a `project.json` manifest and embedded assets;
+the loader also accepts schema 1 projects. Schema 2 adds editable text layers,
+layer undo records and applied layer documents alongside unfinished drafts.
 Treat it as untrusted input: validate paths, dimensions, resource limits and
 references before swapping the active workspace. Jobs are never resumed implicitly.
 
@@ -176,6 +178,35 @@ the workspace's kept draft. Failed writes retain the previous archive and retry
 after 30 seconds. Recovery uses the validated project loader, marks work unsaved,
 and never resumes jobs. Tests include an actual abrupt subprocess exit, atomic
 write failure, concurrent instances, editor cancellation, and undo/redo recovery.
+
+`recipes.py` validates named chains and stores the local recipe library in an
+atomic `QSaveFile` protected by `QLockFile`. A saved chain copies only the selected
+branch's method IDs and effective parameters. Manual `pixel_edit` variants are
+not replayable. `workspace_recipes.py` queues dependent stages with stable node
+IDs and resolves each source from the preceding successful node, using its actual
+dimensions. A failed stage removes only its own remaining chain from the queue;
+retry restores that tail. Completed stages remain ordinary project nodes, and
+only complete chains choose an export result. Recipe jobs are never resumed by
+project loading. Tests exercise real worker chains, independent batch inputs,
+captured parameters, size failures, SVG consent, cancellation and retry. Frozen
+GUI smokes also save/load a temporary library and run a two-step recipe batch.
+
+`text_layers.py` validates bounded, plain-data text layers and uses Qt's font
+renderer at the destination resolution. `EditDocument.image` remains the pixel
+base; `composite()` draws the layers without modifying it. Layer changes share
+the bounded undo stack with pixel patches. `Workspace.layer_documents` preserves
+the applied document per edited variant, while `editor_drafts` holds unpublished
+changes. Both are archived with embedded PNG assets and validated on load.
+Conversions use rendered variants; print/high-resolution PNG exports use applied
+layer documents so lettering is not enlarged from a flattened low-resolution image.
+
+`printing.py` owns validated physical geometry, atomic outputs, DPI metadata and
+PDF pagination. The GUI previews trim/safe-area overlays and sends print jobs to
+the private worker; all source workspaces are protected from removal while the
+job runs. QPdfWriter comes from the existing Qt runtime. PDF proof sheets embed
+artwork at the requested raster resolution and draw editable lettering as vector
+text. Tests inspect PDF page sizes, extracted text and renders using QtPdf; manual
+layout verification uses Poppler. There is no new production PDF dependency.
 
 `python scripts/generate_editing_docs.py` refreshes real GUI screenshots, terminal
 transcripts, the reusable palette, and the portable example project from public

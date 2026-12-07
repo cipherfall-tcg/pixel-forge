@@ -236,6 +236,7 @@ class EditingProjectMixin:
             methods=[k for k, c in self.method_checks.items() if c.isChecked()],
             background=self.background.currentText(),
             blind=self.blind.isChecked(),
+            print_settings=self.print_settings,
         )
 
     def save_project_as(self):
@@ -338,6 +339,9 @@ class EditingProjectMixin:
                 check.setChecked(key in settings.get("methods", self.method_checks))
             self.background.setCurrentText(settings.get("background", "Black"))
             self.blind.setChecked(bool(settings.get("blind", False)))
+            from .printing import PrintSpec
+
+            self.print_settings = PrintSpec.from_dict(settings.get("print_settings", {})).state()
             if self.comparison:
                 self.show_pair()
             original = settings.get("recovery_project_path") if recovering else path
@@ -391,7 +395,8 @@ class EditingProjectMixin:
             dialog = EditorDialog(
                 image,
                 self,
-                state=self.workspace.editor_drafts.get(node.id),
+                state=self.workspace.editor_drafts.get(node.id)
+                or self.workspace.layer_documents.get(node.id),
                 max_mp=self.limit.value(),
             )
             self.active_editor = (self.workspace, node.id, dialog)
@@ -439,6 +444,9 @@ class EditingProjectMixin:
                         label="Edited pixels",
                         params={"source_grid": list(image.size)},
                         draft_source=node.id,
+                        layer_document=dialog.document.state()
+                        if dialog.document.text_layers or node.id in self.workspace.layer_documents
+                        else None,
                     ),
                 )
             else:
