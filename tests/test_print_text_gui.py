@@ -161,7 +161,8 @@ class PrintTextGuiTests(unittest.TestCase):
         doc = QPdfDocument()
         self.assertEqual(doc.load(str(target)), QPdfDocument.Error.None_)
         self.assertEqual(doc.pageCount(), 1)
-        self.assertIn("Clean lettering", doc.getAllText(0).text())
+        # PDF text extraction may insert line breaks between words on different fonts.
+        self.assertIn("Clean lettering", " ".join(doc.getAllText(0).text().split()))
         doc.close()
         project = self.folder / "print-settings.pixelforge"
         self.assertTrue(w.write_project(project))

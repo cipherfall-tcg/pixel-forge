@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Added 1–128 px brushes, line/rectangle drawing with live previews, selection
   move/copy/cut/paste/clear, and horizontal/vertical flips and 90-degree rotations.
