@@ -7,6 +7,7 @@ import platform
 import re
 import shlex
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
@@ -17,6 +18,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
+
+import certifi
 
 REPOSITORY = "cipherfall-tcg/pixel-forge"
 RELEASES_URL = f"https://github.com/{REPOSITORY}/releases"
@@ -78,10 +81,31 @@ def release_from_json(data, current, target):
     return Release(tag[1:], name, url, digest[7:], size)
 
 
+def tls_context():
+    # Frozen Python can retain certificate paths from the build host. Add a
+    # bundled root set while retaining any usable OS/default trust configuration.
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return context
+
+
 def request(url):
     return urllib.request.urlopen(
-        urllib.request.Request(url, headers={"User-Agent": "Pixel-Forge-Updater"}), timeout=30
+        urllib.request.Request(url, headers={"User-Agent": "Pixel-Forge-Updater"}),
+        timeout=30,
+        context=tls_context(),
     )
+
+
+def error_message(error):
+    reason = getattr(error, "reason", error)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return (
+            "The secure update connection could not be verified. "
+            "Use View GitHub releases to download and replace the app manually, then retry. "
+            "Your installed app is unchanged. Details: " + str(reason)
+        )
+    return str(error)
 
 
 def check_latest(current):

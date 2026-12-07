@@ -110,6 +110,8 @@ def main():
 
 Versions before 0.1.5 need one manual GUI download to receive the updater.
 Version 0.1.5 and later can check, download, and install stable releases from Help → Check for updates.
+Mac users seeing CERTIFICATE_VERIFY_FAILED in v0.2.2 or earlier must install this
+release manually once; the installed updater cannot fetch its own certificate fix.
 
 GUI and CLI are separate downloads. Choose `pixel-forge-gui-...` for the desktop
 app, or `pixel-forge-cli-...` for terminal commands, matching your OS and CPU.
@@ -125,6 +127,8 @@ The GUI download does not include the command-line tool.
 
 All four native build jobs passed conversion tests, GUI interaction tests,
 frozen-runtime smoke tests and extracted-archive checks before publication.
+Each frozen GUI also passed live HTTPS checks against the GitHub release API and
+redirected download host with default CA file paths unavailable.
 
 - [GUI guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/gui.md)
 - [CLI guide](https://github.com/cipherfall-tcg/pixel-forge/blob/{tag}/docs/cli.md)

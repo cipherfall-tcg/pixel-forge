@@ -3,14 +3,14 @@ import os
 import sys
 import tomllib
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 root=Path(SPECPATH)
 version=tomllib.loads((root/'pyproject.toml').read_text())['project']['version']
 datas=[(str(root/'docs'),'docs'),(str(root/'examples'),'examples'),
        (str(root/'THIRD_PARTY.md'),'.'),(str(root/'LICENSE'),'.'),(str(root/'pixel_forge/depixelize.mjs'),'pixel_forge'),
        (str(root/'pixel_forge/assets'),'pixel_forge/assets'),
-       (str(root/'node_modules'),'node_modules'),(str(root/'vendor/node'),'vendor/node')]
+       (str(root/'node_modules'),'node_modules'),(str(root/'vendor/node'),'vendor/node')]+collect_data_files('certifi')
 hidden=collect_submodules('scalerack')+['pixel_forge.gui','pixel_forge.cli','pixel_forge.worker',
     'pixel_forge.smoke','pixel_forge.cli_smoke','PySide6.QtSvg','PySide6.QtSvgWidgets']
 entry_names={'entry.py','cli_entry.py','worker_entry.py'}

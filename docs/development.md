@@ -194,3 +194,19 @@ runs the copied app's frozen smoke and Launch Services checks. Real `/Applicatio
 is never modified. `check_bundle.py` repeats verification on the final deliverable;
 the publisher requires six matching Mac notarization records (four ZIPs, two DMGs).
 Native CI is required for DMG creation and macOS signature/installation checks.
+
+## Updater HTTPS verification
+
+The updater adds the locked Certifi root bundle to a verified default TLS context
+for both GitHub release metadata and redirected asset downloads. PyInstaller
+explicitly includes Certifi's data; the runtime resolves it with `certifi.where()`.
+System/default trust configuration remains available. Verification is never disabled.
+
+`tests/test_update_tls.py` uses public test-only localhost credentials to check
+trusted TLS/redirects, untrusted issuers and hostname mismatches, with host CA
+paths absent. It needs permission to listen on loopback during local sandbox runs.
+CI additionally runs `scripts/check_update_network.py` against each frozen GUI:
+it removes access to default CA paths, checks the real GitHub release API and
+reads a small HTTPS asset prefix through redirects. It installs nothing and writes
+`dist/update-network-check.json`. This separate network check must pass before
+release publication; ordinary app startup and offline smokes never invoke it.

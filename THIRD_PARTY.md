@@ -39,6 +39,8 @@ GNU AGPL-3.0-or-later. See LICENSE. Bundled components retain their own licenses
   Shared Qt libraries are kept as separate replaceable files in the runtime.
 - Pillow: HPND and component licenses; NumPy: BSD-3-Clause and bundled component
   licenses; psutil: BSD-3-Clause.
+- Certifi: MPL-2.0; unmodified Mozilla CA root bundle for verified updater HTTPS.
+  Source: https://github.com/certifi/python-certifi (version in build-info.json/uv.lock).
 - Node.js: MIT plus bundled component notices (included in vendor/node/LICENSE).
 - PyInstaller: GPL with its distribution exception for generated bootloaders.
 - Comlink: Apache-2.0; its notice is included with the npm module.

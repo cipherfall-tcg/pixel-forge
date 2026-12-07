@@ -1853,6 +1853,10 @@ class Window(EditingProjectMixin, QMainWindow):
 
 
 def main():
+    if "--update-network-probe" in sys.argv:
+        from .update_probe import main as probe
+
+        return probe()
     if "--update-probe" in sys.argv:
         from .smoke_result import emit
 

@@ -32,7 +32,7 @@ class UpdateTask(QThread):
         try:
             self.result = self.operation()
         except Exception as error:
-            self.error = str(error)
+            self.error = updates.error_message(error)
 
 
 class UpdateController(QObject):

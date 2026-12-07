@@ -1,4 +1,6 @@
 import os
+import ssl
+from urllib.error import URLError
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tempfile
@@ -89,6 +91,15 @@ class UpdateUiTests(unittest.TestCase):
             close.assert_called_once()
             self.assertIsNone(self.controller.prepared)
             self.assertTrue(folder.exists())
+
+    def test_certificate_failure_explains_manual_recovery_and_allows_retry(self):
+        error = URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        with patch("pixel_forge.updates.check_latest", side_effect=error):
+            self.controller.check(manual=True)
+            self.wait()
+        self.assertIn("View GitHub releases", self.controller.message.text())
+        self.assertIn("unchanged", self.controller.message.text())
+        self.assertTrue(self.controller.button.isEnabled())
 
     def test_prepared_download_is_removed_when_app_closes_without_install(self):
         folder = Path(self.temp.name) / "staging"

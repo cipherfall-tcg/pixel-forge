@@ -72,6 +72,21 @@ synthetic reproduction is preferable to confidential artwork. Do not post secret
 or private card images to a public issue. Build metadata and algorithm versions
 are included in the archive's build-info.json.
 
+## Update check fails with CERTIFICATE_VERIFY_FAILED
+
+Mac releases through v0.2.2 could rely on certificate paths from the build machine,
+causing update checks or downloads to fail on another Mac. v0.2.3 bundles the CA
+roots and loads them explicitly while retaining certificate and hostname checks.
+
+An affected app cannot download its own fix. Download the latest GUI DMG through
+**View GitHub releases** or your browser, quit Pixel Forge, drag the new app into
+Applications and replace the existing copy. Reopen it and use **Help → Check for
+updates**. Saved projects outside the app bundle are preserved.
+
+If the corrected version still fails, check your Mac's date/time and whether a
+managed network requires a private CA. Include the app version and certificate
+error in a report; do not disable HTTPS verification.
+
 ## An app update did not install
 
 Download and verification errors leave the current installation untouched. Check

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3
+
+- Fixed packaged Mac update checks/downloads failing with CERTIFICATE_VERIFY_FAILED
+  by bundling CA roots and explicitly loading them for verified HTTPS requests.
+- Added real TLS tests for valid roots, redirects, untrusted issuers and hostname
+  mismatches, plus live frozen-app GitHub API/download checks without host CA files.
+- Added actionable manual-download guidance for certificate failures.
+
 ## 0.2.2
 
 - Added signed, Apple-notarized Mac GUI disk images for Apple Silicon and Intel,
