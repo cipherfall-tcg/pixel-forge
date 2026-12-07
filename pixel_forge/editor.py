@@ -533,6 +533,8 @@ class OperationControls(QWidget):
 
 
 class EditorDialog(QDialog):
+    draft_changed = Signal()
+
     def __init__(self, image, parent=None, *, state=None, max_mp=16):
         super().__init__(parent)
         self.setWindowTitle("Pixel Forge · Edit image")
@@ -705,6 +707,7 @@ class EditorDialog(QDialog):
         if self.document.history_trimmed:
             self.status.setText("Oldest undo records were discarded at the 256 MiB limit.")
         self.operations.mapping = None
+        self.draft_changed.emit()
 
     def undo(self):
         if self.process or self.preview is not None:

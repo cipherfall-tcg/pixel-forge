@@ -2,13 +2,14 @@
 
 import uuid
 import xml.etree.ElementTree as ET
+from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QListWidgetItem, QMessageBox
 
-from . import artwork, editing, projects
+from . import artwork, editing, projects, recovery
 from .editor import BatchEditDialog, EditorDialog
 from .model import Workspace
 
@@ -19,11 +20,122 @@ class EditingProjectMixin:
         self.project_dirty = False
         self.restoring_project = False
         self.skip_close_prompt = False
+        self.recovery_store = None
+        self.active_editor = None
+        self.autosave_pending = False
+        self.autosave_timer = QTimer(self)
+        self.autosave_timer.setSingleShot(True)
+        self.autosave_timer.setInterval(5000)
+        self.autosave_timer.timeout.connect(self.autosave_project)
 
     def mark_project_dirty(self, *args):
         if not self.restoring_project:
             self.project_dirty = True
             self.setWindowModified(True)
+            self.autosave_pending = True
+            if not self.autosave_timer.isActive():
+                self.autosave_timer.start(5000)
+
+    def snapshot_project(self, path, *, autosave=False):
+        self.workspace.shortlist_only = self.shortlist_only.isChecked()
+        for key, workspace in self.workspaces.items():
+            workspace.checked = self.file_items[key].checkState() == Qt.CheckState.Checked
+        settings = self.project_settings()
+        if autosave:
+            settings["recovery_project_path"] = str(self.project_path) if self.project_path else None
+        # Include committed strokes in an editor that is still open, without changing
+        # the workspace's kept draft (Cancel must continue to discard this session).
+        previous = None
+        if self.active_editor:
+            workspace, node_id, dialog = self.active_editor
+            previous = workspace.editor_drafts.copy()
+            draft = dialog.document.state()
+            if dialog.canvas.before is not None:
+                # A held mouse button may span timer ticks. Keep the last committed
+                # image so a partial stroke never escapes its undo record.
+                draft["image"] = artwork.png_bytes(dialog.canvas.before)
+            workspace.editor_drafts[node_id] = draft
+        try:
+            projects.save_project(
+                path, list(self.workspaces.values()), self.workspace.id, settings
+            )
+        finally:
+            if self.active_editor:
+                workspace.editor_drafts = previous
+
+    def autosave_project(self):
+        self.autosave_timer.stop()
+        if self.restoring_project or not self.autosave_pending:
+            return
+        try:
+            if not any(w.session.nodes for w in self.workspaces.values()):
+                self.clear_recovery()
+            else:
+                if self.recovery_store is None:
+                    self.recovery_store = recovery.RecoveryStore.create()
+                self.snapshot_project(self.recovery_store.path, autosave=True)
+            self.autosave_pending = False
+        except Exception as error:
+            self.status.setText("Autosave failed; save your project manually: " + str(error))
+            self.autosave_timer.start(30000)
+
+    def clear_recovery(self):
+        self.autosave_timer.stop()
+        self.autosave_pending = False
+        if self.recovery_store:
+            try:
+                self.recovery_store.clear()
+            except OSError as error:
+                self.status.setText("Could not remove recovery copy: " + str(error))
+            finally:
+                self.recovery_store.close()
+                self.recovery_store = None
+
+    def recover_project(self):
+        try:
+            paths = recovery.candidates()
+        except OSError as error:
+            QMessageBox.warning(self, "Recovery unavailable", str(error))
+            return False
+        for path in paths:
+            store = recovery.RecoveryStore(path)
+            if not store.lock.tryLock(0):
+                continue
+            try:
+                prompt = QMessageBox(self)
+                prompt.setWindowTitle("Recover autosaved project?")
+                prompt.setText("Pixel Forge found work from an interrupted session.")
+                saved = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+                prompt.setInformativeText(
+                    f"Autosaved: {saved:%Y-%m-%d %H:%M %Z}\n\n"
+                    "Recover its images, comparisons and editing drafts? "
+                    "Interrupted processing will not restart."
+                )
+                prompt.setStandardButtons(
+                    QMessageBox.StandardButton.Yes
+                    | QMessageBox.StandardButton.No
+                    | QMessageBox.StandardButton.Cancel
+                )
+                prompt.button(QMessageBox.StandardButton.Yes).setText("Recover")
+                prompt.button(QMessageBox.StandardButton.No).setText("Discard recovery copy")
+                prompt.button(QMessageBox.StandardButton.Cancel).setText("Later")
+                prompt.setDefaultButton(QMessageBox.StandardButton.Yes)
+                choice = prompt.exec()
+                if choice == QMessageBox.StandardButton.No:
+                    store.clear()
+                elif choice == QMessageBox.StandardButton.Yes:
+                    if self.open_project_path(path, recovering=True):
+                        self.recovery_store = store
+                        store = None  # Keep ownership until save, discard or shutdown.
+                        return True
+                else:
+                    return False
+            except OSError as error:
+                QMessageBox.warning(self, "Recovery unavailable", str(error))
+            finally:
+                if store:
+                    store.close()
+        return False
 
     def install_edit_commands(self):
         file_menu = self.menus["File"]
@@ -44,6 +156,10 @@ class EditingProjectMixin:
             action.setShortcut(shortcut)
             file_menu.insertAction(before, action)
             self.command_actions[key] = action
+        file_menu.insertSeparator(before)
+        recover = QAction("Recover autosaved project…", self)
+        recover.triggered.connect(self.recover_project)
+        file_menu.insertAction(before, recover)
         file_menu.insertSeparator(before)
         action = QAction("Edit selected image…", self)
         action.setShortcut("Ctrl+I")
@@ -78,6 +194,9 @@ class EditingProjectMixin:
             signal.connect(self.mark_project_dirty)
         for checkbox in self.method_checks.values():
             checkbox.toggled.connect(self.mark_project_dirty)
+        self.background.currentTextChanged.connect(self.mark_project_dirty)
+        self.blind.toggled.connect(self.mark_project_dirty)
+        self.files.itemChanged.connect(self.mark_project_dirty)
 
     def open_guide(self, name):
         from .runtime import root
@@ -146,15 +265,11 @@ class EditingProjectMixin:
             )
             return False
         try:
-            self.workspace.shortlist_only = self.shortlist_only.isChecked()
-            for key, workspace in self.workspaces.items():
-                workspace.checked = self.file_items[key].checkState() == Qt.CheckState.Checked
-            projects.save_project(
-                path, list(self.workspaces.values()), self.workspace.id, self.project_settings()
-            )
+            self.snapshot_project(path)
             self.project_path = Path(path)
             self.project_dirty = False
             self.setWindowModified(False)
+            self.clear_recovery()
             self.status.setText("Project saved: " + str(path))
             return True
         except Exception as error:
@@ -163,6 +278,7 @@ class EditingProjectMixin:
 
     def reset_project(self):
         self.cancel()
+        self.clear_recovery()
         self.restoring_project = True
         for workspace in self.workspaces.values():
             workspace.temp.cleanup()
@@ -190,7 +306,7 @@ class EditingProjectMixin:
         if path:
             self.open_project_path(path)
 
-    def open_project_path(self, path):
+    def open_project_path(self, path, *, recovering=False):
         if not self.confirm_project_close():
             return False
         try:
@@ -224,10 +340,15 @@ class EditingProjectMixin:
             self.blind.setChecked(bool(settings.get("blind", False)))
             if self.comparison:
                 self.show_pair()
-            self.project_path = Path(path)
-            self.project_dirty = False
-            self.setWindowModified(False)
-            self.status.setText("Project restored. Interrupted processing has not been restarted.")
+            original = settings.get("recovery_project_path") if recovering else path
+            self.project_path = Path(original) if isinstance(original, (str, Path)) else None
+            self.project_dirty = recovering
+            self.setWindowModified(recovering)
+            self.status.setText(
+                "Autosaved project recovered. Save the project to keep this work."
+                if recovering
+                else "Project restored. Interrupted processing has not been restarted."
+            )
             self.update_batch_controls()
             return True
         finally:
@@ -273,6 +394,8 @@ class EditingProjectMixin:
                 state=self.workspace.editor_drafts.get(node.id),
                 max_mp=self.limit.value(),
             )
+            self.active_editor = (self.workspace, node.id, dialog)
+            dialog.draft_changed.connect(self.mark_project_dirty)
             if not dialog.exec():
                 return
             self.workspace.editor_drafts[node.id] = dialog.document.state()
@@ -325,6 +448,11 @@ class EditingProjectMixin:
             QMessageBox.warning(self, "Could not edit image", str(error))
         finally:
             if dialog is not None:
+                self.active_editor = None
+                # Replace any autosaved in-dialog draft after Apply/Keep/Discard.
+                self.mark_project_dirty()
+                if self.recovery_store:
+                    self.autosave_project()
                 dialog.temp.cleanup()
                 dialog.deleteLater()
 

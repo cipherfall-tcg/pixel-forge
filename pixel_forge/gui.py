@@ -1171,6 +1171,7 @@ class Window(EditingProjectMixin, QMainWindow):
     def select_node(self, node_id):
         if node_id not in self.session.nodes:
             return
+        self.mark_project_dirty()
         if self.comparison:
             self.comparison = None
             self.compare_label.setText(
@@ -1451,6 +1452,7 @@ class Window(EditingProjectMixin, QMainWindow):
         return list(reversed(pair)) if self.swapped and pair[1] else pair
 
     def show_pair(self, *args):
+        self.mark_project_dirty()
         if not self.comparison:
             return
         challenger = self.comparison.challenger
@@ -1845,6 +1847,7 @@ class Window(EditingProjectMixin, QMainWindow):
             return
         self.updates.cleanup()
         self.cancel()
+        self.clear_recovery()
         for workspace in self.workspaces.values():
             workspace.temp.cleanup()
         if self.workspace.id not in self.workspaces:
@@ -1871,6 +1874,7 @@ def main():
     app.setStyle("Fusion")
     window = Window()
     window.show()
+    window.recover_project()
     paths = [p for p in sys.argv[1:] if not p.startswith("-psn_")]
     if paths:
         if len(paths) == 1 and Path(paths[0]).suffix.lower() == ".pixelforge":

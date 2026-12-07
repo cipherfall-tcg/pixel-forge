@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added automatic recovery snapshots for projects and open editing drafts, with
+  startup recovery after a crash, preserved undo/redo, and per-instance protection.
 - Redesigned the Mac installer background with the forge icon, a navy pixel grid,
   cyan/magenta accents, readable icon cards, and numbered installation instructions.
 

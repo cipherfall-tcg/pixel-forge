@@ -166,6 +166,17 @@ schema 1 is a `.pixelforge` ZIP with a `project.json` manifest and embedded asse
 Treat it as untrusted input: validate paths, dimensions, resource limits and
 references before swapping the active workspace. Jobs are never resumed implicitly.
 
+`recovery.py` keeps one atomic project archive per window in the platform's generic
+user data location under `cipherfall/pixel-forge/recovery`. A `QLockFile` protects
+each archive; lock age never expires while the process is alive. Startup only
+offers unlocked/dead-process archives. `EditingProjectMixin` schedules snapshots
+five seconds from the first outstanding change, including while workers or an
+editor are open. Active editor state is temporarily included without replacing
+the workspace's kept draft. Failed writes retain the previous archive and retry
+after 30 seconds. Recovery uses the validated project loader, marks work unsaved,
+and never resumes jobs. Tests include an actual abrupt subprocess exit, atomic
+write failure, concurrent instances, editor cancellation, and undo/redo recovery.
+
 `python scripts/generate_editing_docs.py` refreshes real GUI screenshots, terminal
 transcripts, the reusable palette, and the portable example project from public
 fixtures. Inspect the outputs before committing. `scripts/verify_examples.py`

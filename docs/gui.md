@@ -24,8 +24,9 @@ versions. Artwork viewing backgrounds remain neutral.
 
 ## Menus and workspace layout
 
-- **File:** Open images, export the selected image/PNG/shortlist, batch export,
-  close images, and quit. Export commands save files; sessions remain temporary.
+- **File:** Create/open/save projects, recover autosaved work, open images, export
+  the selected image/PNG/shortlist, batch export, close images, and quit.
+  Export commands save images; save a project to keep the editable workspace.
 - **Edit:** Undo a comparison, copy a processing recipe, and manage the shortlist.
 - **View:** Fit to window and actual size (100%). Preview backgrounds are beside
   the comparison heading and never affect exported images.
@@ -45,6 +46,28 @@ Export section. **Set as batch export result** remembers a result for that file;
 Common shortcuts include Ctrl/Cmd+O (open), Ctrl/Cmd+W (close image), Ctrl/Cmd+Z
 (undo comparison), Ctrl+E (export), Ctrl+Shift+E (PNG), Ctrl+0 (fit), Ctrl+1 (actual
 size), and Ctrl+Enter (generate). A/B/T/S remain comparison shortcuts.
+
+## Autosave and crash recovery
+
+Pixel Forge writes a separate recovery copy about five seconds after workspace
+changes. This includes imported images, completed variants, comparisons, settings,
+kept drafts, and committed edits in an editor that is still open, with undo/redo.
+Autosave also works before you first save a named project. Recovery copies stay
+on your computer in the user data folder under `cipherfall/pixel-forge/recovery`.
+Your named `.pixelforge` file changes only when you use **Save project**.
+
+After an unexpected exit, the next launch offers **Recover**, **Discard recovery
+copy**, or **Later**. Recover restores the workspace with unsaved changes; save
+the project to keep it. Interrupted jobs and unaccepted operation previews are
+not resumed. Work completed since the most recent successful snapshot may be lost.
+If several interrupted sessions exist, recover the newest first; other copies
+remain available through **File → Recover autosaved project…** or on the next launch.
+Work in another running Pixel Forge instance is excluded from recovery prompts.
+
+Saving, explicitly discarding/replacing a project, or closing normally removes
+that window's recovery copy. Canceling an editor discards that editing session
+and preserves any previously kept draft. Autosave failures appear in the workspace
+status and are retried after 30 seconds; use **Save project** to save manually.
 
 ## Add files and generate
 
