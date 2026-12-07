@@ -178,7 +178,20 @@ command. Extracted release checks additionally verify offline documentation link
 The macOS-only development dependency `dmgbuild` is locked in `uv.lock`.
 `scripts/macos_dmg.py` builds a compressed read-only HFS+ image containing only
 **Pixel Forge.app** and an **Applications → /Applications** symlink, with a styled
-Finder background and fixed icon positions. Guides/examples remain embedded in the app.
+Finder background and fixed icon positions. The background uses the app's forge icon,
+navy pixel grid, cyan/magenta accents, and two installation steps. Pale icon cards
+keep Finder filenames readable. Guides/examples remain embedded in the app.
+
+`make_background` generates the artwork with Pillow on any development platform;
+Finder supplies the actual app and Applications icons over the two empty cards.
+To preview the background without building a Mac disk image:
+
+```sh
+uv run python -c "from scripts.macos_dmg import make_background; make_background('/tmp/pixel-forge-install.png')"
+```
+
+![DMG background; Finder adds the app and Applications icons](screenshots/dmg-background.png)
+
 Do not set `hide_extensions`/`hide` on the app: SetFile writes FinderInfo metadata
 that fails strict signature verification after copying the signed bundle.
 

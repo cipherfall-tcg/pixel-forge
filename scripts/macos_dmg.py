@@ -22,34 +22,80 @@ except ImportError:
 
 
 def make_background(path):
+    """Draw the installer around Finder's live icons, including their dark labels."""
     from PIL import Image, ImageDraw, ImageFont
 
-    image = Image.new("RGB", (680, 390), "#eff7fc")
+    image = Image.new("RGB", (680, 390), "#080f20")
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 680, 106), fill="#0b1830")
-    font_path = Path("/System/Library/Fonts/Supplemental/Arial.ttf")
+    # A quiet navy gradient and pixel grid frame the installation area.
+    for y in range(390):
+        t = y / 389
+        draw.line((0, y, 679, y), fill=(8 + int(6 * t), 15 + int(10 * t), 32 + int(13 * t)))
+    for x in range(20, 680, 20):
+        for y in range(10, 390, 20):
+            draw.point((x, y), fill="#1b2b43")
+    draw.rectangle((0, 0, 225, 3), fill="#00e5ff")
+    draw.rectangle((226, 0, 452, 3), fill="#cc00ff")
+    draw.rectangle((453, 0, 679, 3), fill="#ffbd2e")
 
-    def font(size):
+    font_path = Path("/System/Library/Fonts/Supplemental/Arial.ttf")
+    bold_path = font_path.with_name("Arial Bold.ttf")
+
+    def font(size, *, bold=False):
+        candidate = bold_path if bold else font_path
         return (
-            ImageFont.truetype(str(font_path), size)
-            if font_path.exists()
+            ImageFont.truetype(str(candidate), size)
+            if candidate.exists()
             else ImageFont.load_default(size=size)
         )
 
-    draw.text((340, 20), "PIXEL FORGE", anchor="mt", font=font(28), fill="#ffcf67")
+    icon_path = Path(__file__).resolve().parents[1] / "pixel_forge/assets/icon.png"
+    with Image.open(icon_path) as source:
+        icon = source.convert("RGBA").resize((64, 64), Image.Resampling.NEAREST)
+    image.paste(icon, (30, 25), icon)
+    draw.text((110, 25), "C I P H E R F A L L", font=font(11, bold=True), fill="#8ca9c4")
+    draw.text((108, 40), "Pixel Forge", font=font(34, bold=True), fill="#f2f7ff")
+
+    # Stepped tiles echo the cyan/magenta artwork being forged in the app icon.
+    for x, y, size, color in [
+        (567, 36, 14, "#1b4860"), (587, 36, 14, "#00bcd7"),
+        (607, 36, 14, "#8df8ff"), (587, 56, 14, "#563074"),
+        (607, 56, 14, "#cc00ff"), (627, 56, 8, "#ffbd2e"),
+        (607, 76, 8, "#354767"),
+    ]:
+        draw.rectangle((x, y, x + size - 1, y + size - 1), fill=color)
+
+    draw.line((32, 103, 648, 103), fill="#273953")
+    draw.text((32, 117), "01", font=font(13, bold=True), fill="#00e5ff")
     draw.text(
-        (340, 64), "Drag the app onto Applications", anchor="mt", font=font(20), fill="#87efff"
+        (62, 115), "Drag Pixel Forge to Applications", font=font(19, bold=True), fill="#e5efff"
     )
+
+    # Pale cards preserve contrast for Finder labels in either macOS appearance.
+    # Leave room below the 100px icons for the app's full filename and selection.
+    for left, accent in [(76, "#00d7ed"), (396, "#c075ed")]:
+        draw.rounded_rectangle((left, 150, left + 208, 300), radius=14, fill="#050c19")
+        draw.rounded_rectangle(
+            (left, 146, left + 208, 296), radius=14, fill="#e3eef6", outline="#abc5d8"
+        )
+        draw.rounded_rectangle((left + 76, 146, left + 132, 149), radius=1, fill=accent)
+
+    draw.text((340, 174), "DRAG", anchor="mt", font=font(10, bold=True), fill="#91afc8")
     draw.polygon(
-        [(290, 194), (354, 194), (354, 174), (394, 205), (354, 236), (354, 216), (290, 216)],
-        fill="#10b7d5",
+        [(312, 200), (350, 200), (350, 190), (370, 208),
+         (350, 226), (350, 216), (312, 216)],
+        fill="#00d7ed",
+    )
+    for x in (300, 292):
+        draw.rectangle((x, 204, x + 3, 211), fill="#346078")
+
+    draw.text((32, 326), "02", font=font(13, bold=True), fill="#ffcf67")
+    draw.text(
+        (62, 324), "Eject this disk. Open Pixel Forge from Applications.",
+        font=font(15), fill="#c0d1e4",
     )
     draw.text(
-        (340, 344),
-        "Then eject this disk and open Pixel Forge from Applications.",
-        anchor="mt",
-        font=font(16),
-        fill="#253e58",
+        (62, 351), "Your next pixel starts here.", font=font(12), fill="#809bb6"
     )
     image.save(path)
 

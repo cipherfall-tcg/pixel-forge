@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Redesigned the Mac installer background with the forge icon, a navy pixel grid,
+  cyan/magenta accents, readable icon cards, and numbered installation instructions.
+
 ## 0.2.7
 
 - Fixed packaged Mac update checks/downloads failing with CERTIFICATE_VERIFY_FAILED
