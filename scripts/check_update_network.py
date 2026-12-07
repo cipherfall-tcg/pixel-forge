@@ -6,9 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from package_layout import executable
-
-from build import paths
+from .build import paths
+from .package_layout import executable
 
 
 def main():

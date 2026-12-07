@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cipherfall-pixel-forge"
-version = "0.2.3"
+version = "0.2.4"
 description = "Local pixel-art conversion, branching and visual comparison studio"
 readme = "README.md"
 requires-python = ">=3.12"

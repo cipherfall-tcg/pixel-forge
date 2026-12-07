@@ -205,7 +205,7 @@ System/default trust configuration remains available. Verification is never disa
 `tests/test_update_tls.py` uses public test-only localhost credentials to check
 trusted TLS/redirects, untrusted issuers and hostname mismatches, with host CA
 paths absent. It needs permission to listen on loopback during local sandbox runs.
-CI additionally runs `scripts/check_update_network.py` against each frozen GUI:
+CI additionally runs `python -m scripts.check_update_network` against each frozen GUI:
 it removes access to default CA paths, checks the real GitHub release API and
 reads a small HTTPS asset prefix through redirects. It installs nothing and writes
 `dist/update-network-check.json`. This separate network check must pass before
