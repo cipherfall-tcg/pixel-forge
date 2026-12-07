@@ -147,11 +147,22 @@ def main():
             def add_lettering():
                 dialog = window.active_editor[2]
                 try:
+                    dialog.brush_size.setValue(3)
+                    before = dialog.document.image.copy()
+                    dialog.canvas.draw((2, 2))
+                    dialog.document.commit(before)
+                    dialog.canvas.selection = (1, 1, 4, 4)
+                    assert dialog.copy_selection()
+                    dialog.canvas.selection = (6, 6, 9, 9)
+                    dialog.paste_selection()
+                    assert dialog.document.image.getpixel((7, 7)) == (0, 0, 0, 255)
                     dialog.text_panel.add()
                     dialog.text_panel.text.setPlainText("PF")
                     dialog.text_panel.fields["size"].setValue(4)
                     dialog.text_panel.fields["x"].setValue(2)
                     dialog.text_panel.fields["y"].setValue(2)
+                    dialog.deselect()
+                    dialog.transform_artwork("rotate_cw")
                     dialog.finish()
                 except Exception as error:
                     text_errors.append(str(error))
@@ -166,6 +177,12 @@ def main():
             assert window.write_project(project)
             assert window.open_project_path(project)
             assert window.workspace.layer_documents[layered]["text_layers"][0]["text"] == "PF"
+            assert window.workspace.layer_documents[layered]["text_layers"][0]["basis"] == [
+                0,
+                1,
+                -1,
+                0,
+            ]
             from .printing import PrintSpec
 
             spec = PrintSpec(dpi=72)
@@ -194,6 +211,7 @@ def main():
                 recipes=True,
                 text_layers=True,
                 print_exports=True,
+                editor_tools=True,
                 product="gui",
                 methods=12,
                 branching=True,

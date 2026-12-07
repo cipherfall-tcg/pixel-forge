@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added 1–128 px brushes, line/rectangle drawing with live previews, selection
+  move/copy/cut/paste/clear, and horizontal/vertical flips and 90-degree rotations.
+  Canvas transforms preserve editable lettering, with project/recovery support.
 - Added print-ready PNG exports with physical card sizes, DPI metadata, bleed and
   safe-area previews, plus paginated A4/Letter/A3 PDF proof sheets with crop marks.
 - Added editable text layers with font/style/color/position controls and undo/redo.

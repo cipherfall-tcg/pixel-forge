@@ -29,8 +29,9 @@ Packaged GUI builds support **Help → Check for updates…** for stable release
 ## GUI: edit, compare, and keep your work
 
 1. Open or drop images into Files.
-2. Use **Edit → Edit selected image…** for pencil/eraser, color sampling, alpha,
-   fill, selections, outlines, backgrounds, color swaps, and palette cleanup.
+2. Use **Edit → Edit selected image…** for sized brushes, lines/rectangles,
+   selection move/copy/paste, flip/rotate, color sampling, alpha, fill, outlines,
+   backgrounds, color swaps, and palette cleanup.
 3. Preview broad changes, then apply them as a new variant.
 4. Generate conversion effects and choose A/B preferences. Use a result as the
    next input to extend the chain.

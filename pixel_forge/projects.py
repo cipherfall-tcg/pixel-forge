@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 
 from .model import Comparison, Node, Workspace
 
-SCHEMA = 2
+SCHEMA = 3
 MAX_BYTES = 3 * 1024 * 1024 * 1024
 
 
@@ -194,7 +194,7 @@ def load_project(path):
             if archive.getinfo("project.json").file_size > 16 * 1024 * 1024:
                 raise ValueError("Project manifest too large")
             data = json.loads(archive.read("project.json"))
-            if data.get("format") != "pixel-forge" or data.get("schema") not in (1, SCHEMA):
+            if data.get("format") != "pixel-forge" or data.get("schema") not in (1, 2, SCHEMA):
                 raise ValueError("Unsupported project format/version")
 
             def read(name):

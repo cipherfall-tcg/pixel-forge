@@ -162,9 +162,10 @@ Alpha is independent of palette RGB. Contiguous actions use four-connected spans
 
 Editor strokes record changed-region patches through `EditDocument` with a 256 MiB
 undo/redo budget. Workspace editor drafts are keyed by their source node. Project
-schema 2 is a `.pixelforge` ZIP with a `project.json` manifest and embedded assets;
-the loader also accepts schema 1 projects. Schema 2 adds editable text layers,
-layer undo records and applied layer documents alongside unfinished drafts.
+schema 3 is a `.pixelforge` ZIP with a `project.json` manifest and embedded assets;
+the loader also accepts schema 1 and 2 projects. Schema 2 added editable text
+layers, layer undo records and applied layer documents alongside unfinished drafts.
+Schema 3 adds validated orthogonal text orientation for canvas flips and rotations.
 Treat it as untrusted input: validate paths, dimensions, resource limits and
 references before swapping the active workspace. Jobs are never resumed implicitly.
 
@@ -178,6 +179,16 @@ the workspace's kept draft. Failed writes retain the previous archive and retry
 after 30 seconds. Recovery uses the validated project loader, marks work unsaved,
 and never resumes jobs. Tests include an actual abrupt subprocess exit, atomic
 write failure, concurrent instances, editor cancellation, and undo/redo recovery.
+
+`pixel_tools.py` contains exact RGBA brush/shape operations, bounded selection
+movement, clipboard compositing and orthogonal transforms. `PixelCanvas` previews
+gestures from an unchanged pre-drag image and commits once on release; Escape
+restores that image. Autosave uses the pre-drag state until commitment.
+`editor_tools.py` installs canvas-scoped clipboard shortcuts so text controls keep
+native editing behavior. Whole-canvas transforms compose an orthogonal basis and
+origin into each text layer, preserving editability and combined undo records.
+Selection transforms operate on pixel regions only. GUI tests exercise real mouse
+gestures, keyboard focus, the native Qt image clipboard, limits and recovery.
 
 `recipes.py` validates named chains and stores the local recipe library in an
 atomic `QSaveFile` protected by `QLockFile`. A saved chain copies only the selected

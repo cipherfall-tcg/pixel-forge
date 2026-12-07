@@ -70,6 +70,40 @@ that window's recovery copy. Canceling an editor discards that editing session
 and preserves any previously kept draft. Autosave failures appear in the workspace
 status and are retried after 30 seconds; use **Save project** to save manually.
 
+## Drawing, transforms and pixel selections
+
+Open **Edit → Edit selected image…**. Choose Pencil, Eraser, Line, or Rectangle
+and set **Brush / stroke** from 1–128 pixels. Brushes have a square footprint;
+lines use the same stroke size. Rectangles use an inward outline, or enable
+**Filled rectangle**. Ink and alpha apply directly to the pixels. Drawing is
+clipped to the active pixel selection when one exists.
+
+Drag to preview a line or rectangle, then release to commit it as one undo step.
+Escape cancels the unfinished gesture. Pencil/eraser drags also form one undo step.
+
+- **Select:** drag a rectangular region. Drag inside it to move its pixels, or use
+  **Move selection**. Movement stays inside the canvas. Arrow keys nudge by one
+  pixel; Shift+arrow moves ten pixels.
+- **Copy / Cut / Paste / Clear pixels:** use the side-panel buttons or the standard
+  Ctrl/Cmd+C, X, V and Delete shortcuts while the canvas has focus. Ctrl/Cmd+A
+  selects the whole canvas; Escape deselects. Text fields keep their own shortcuts.
+- Copy uses the system image clipboard, so images can be pasted between editors
+  or from another app. Paste starts at the selection's top-left, or at canvas
+  origin when deselected, then switches to Move selection. Oversized pasted content
+  is clipped to the canvas; the image size is also checked against the MP limit.
+  Transparent pixels composite over the destination.
+- **Flip horizontal / vertical** and **Rotate left / right** transform the
+  selected pixels. Deselect to transform the entire canvas, including editable
+  text layers. Whole-canvas quarter-turns swap width and height. A rotated selection
+  must fit inside the existing canvas.
+
+Pixel selections affect the artwork pixels; text layers remain separate. When
+the whole canvas is transformed, text keeps its font, content and editable data,
+with the corresponding orientation shown in its controls. Undo/redo preserves
+both pixels and text orientation. Unfinished drawing/move previews are excluded
+from autosave; release the drag to keep them. Apply a variant or keep a draft,
+then save the project to preserve completed edits and undo history.
+
 ## Editable text layers
 
 Finish the conversion chain on artwork without lettering, then select its final
@@ -78,18 +112,19 @@ type the lettering, and choose an installed font, size in artwork
 pixels, RGBA color, bold/italic style, text-box width and alignment. X/Y place the
 top-left of the text box. Text wraps inside that width; manual line breaks work.
 Use **Raise**/**Lower** to change stacking and **Visible** to hide a layer.
+The **Orientation** control also lets you inspect or change rotated/mirrored text.
 
 Text remains separate from artwork pixels. Pixel operations affect the artwork;
 crop, trim, padding and expanded outlines move the text boxes with the artwork.
 Undo/redo includes layer edits, deletion, ordering and geometry changes. **Show
-print trim / safe-area guides** overlays the current print-export geometry in the
+print guides** overlays the current print-export geometry in the
 editor without changing the image. Set the physical layout in print export first.
 
 **Apply as new variant** saves a rendered result and preserves its editable layers.
 Reopen that variant in the editor to change the lettering. **Keep draft and close**
 keeps unfinished text without changing the applied variant or its exports. Projects
 and autosave recovery retain both applied layers and unfinished drafts. Project
-schema 2 stores this data; older schema 1 projects still open in the new app.
+schema 3 stores text orientation; older schema 1 and 2 projects still open.
 
 **Export selected as PNG…** re-renders applied lettering at the requested pixel
 width. Image files contain flattened artwork; save a `.pixelforge` project to keep

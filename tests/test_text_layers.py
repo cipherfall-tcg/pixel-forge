@@ -76,6 +76,7 @@ class TextLayerTests(unittest.TestCase):
             ("visible", "yes"),
             ("text", "x" * 4097),
             ("align", "random"),
+            ("basis", [1, 1, 0, 1]),
         ):
             layer = dict(self.layer, **{key: value})
             with self.subTest(key=key), self.assertRaises(ValueError):

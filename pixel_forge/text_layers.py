@@ -38,6 +38,7 @@ def new_layer(size):
         italic=False,
         visible=True,
         align="left",
+        basis=[1, 0, 0, 1],
     )
 
 
@@ -66,12 +67,39 @@ def validate(layers):
                 raise ValueError("Invalid text layer style")
         if layer.get("align") not in ("left", "center", "right"):
             raise ValueError("Invalid text alignment")
+        basis = layer.get("basis", [1, 0, 0, 1])
+        if (
+            not isinstance(basis, list)
+            or len(basis) != 4
+            or any(type(v) is not int or v not in (-1, 0, 1) for v in basis)
+            or basis[0] ** 2 + basis[1] ** 2 != 1
+            or basis[2] ** 2 + basis[3] ** 2 != 1
+            or basis[0] * basis[2] + basis[1] * basis[3] != 0
+        ):
+            raise ValueError("Invalid text layer orientation")
+        layer["basis"] = basis.copy()
         layer["color"] = hex_color(color(layer.get("color")), True)
         result.append(layer)
     return result
 
 
 def paint(painter, layers, *, outlines=True):
+    from PySide6.QtGui import QTransform
+
+    for layer in validate(layers):
+        if not layer["visible"]:
+            continue
+        painter.save()
+        try:
+            painter.translate(layer["x"], layer["y"])
+            painter.setTransform(QTransform(*layer["basis"], 0, 0), combine=True)
+            painter.translate(-layer["x"], -layer["y"])
+            _paint_layer(painter, layer, outlines)
+        finally:
+            painter.restore()
+
+
+def _paint_layer(painter, layer, outlines):
     from PySide6.QtCore import QPointF, QRectF, Qt
     from PySide6.QtGui import (
         QColor,
@@ -83,73 +111,67 @@ def paint(painter, layers, *, outlines=True):
         QTransform,
     )
 
-    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-    for layer in validate(layers):
-        if not layer["visible"]:
-            continue
-        font = QFont(layer["font"])
-        font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
-        font.setStyleStrategy(
-            QFont.StyleStrategy.PreferAntialias | QFont.StyleStrategy.NoSubpixelAntialias
+    font = QFont(layer["font"])
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    font.setStyleStrategy(
+        QFont.StyleStrategy.PreferAntialias | QFont.StyleStrategy.NoSubpixelAntialias
+    )
+    font.setPixelSize(round(layer["size"]))
+    font.setBold(layer["bold"])
+    font.setItalic(layer["italic"])
+    painter.setFont(font)
+    painter.setPen(QColor(*color(layer["color"])))
+    option = QTextOption()
+    option.setAlignment(
+        {
+            "left": Qt.AlignmentFlag.AlignLeft,
+            "center": Qt.AlignmentFlag.AlignHCenter,
+            "right": Qt.AlignmentFlag.AlignRight,
+        }[layer["align"]]
+    )
+    option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+    option.setUseDesignMetrics(True)
+    if not outlines:
+        painter.drawText(
+            QRectF(layer["x"], layer["y"], layer["width"], 65536), layer["text"], option
         )
-        font.setPixelSize(round(layer["size"]))
-        font.setBold(layer["bold"])
-        font.setItalic(layer["italic"])
-        painter.setFont(font)
-        painter.setPen(QColor(*color(layer["color"])))
-        option = QTextOption()
-        option.setAlignment(
-            {
-                "left": Qt.AlignmentFlag.AlignLeft,
-                "center": Qt.AlignmentFlag.AlignHCenter,
-                "right": Qt.AlignmentFlag.AlignRight,
-            }[layer["align"]]
-        )
-        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-        option.setUseDesignMetrics(True)
-        if not outlines:
-            painter.drawText(
-                QRectF(layer["x"], layer["y"], layer["width"], 65536), layer["text"], option
+        return
+    # Raster glyph caches can depend on prior GUI zooms. Paint shaped font
+    # outlines instead, so previews and isolated export workers agree.
+    design_font = QFont(font)
+    design_font.setPixelSize(1000)
+    design_scale = round(layer["size"]) / 1000
+    layout = QTextLayout(layer["text"].replace("\r\n", "\n").replace("\n", "\u2028"), design_font)
+    layout.setTextOption(option)
+    layout.beginLayout()
+    y = 0
+    while y * design_scale < 65536:
+        line = layout.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(layer["width"] / design_scale)
+        line.setPosition(QPointF(0, y))
+        y += line.height()
+    layout.endLayout()
+    path = QPainterPath()
+    for run in layout.glyphRuns():
+        glyphs = {}
+        raw = run.rawFont()
+        for index, position in zip(run.glyphIndexes(), run.positions()):
+            if index not in glyphs:
+                glyphs[index] = raw.pathForGlyph(index)
+            transform = QTransform.fromTranslate(
+                layer["x"] + position.x() * design_scale,
+                layer["y"] + position.y() * design_scale,
             )
-            continue
-        # Raster glyph caches can depend on prior GUI zooms. Paint shaped font
-        # outlines instead, so previews and isolated export workers agree.
-        design_font = QFont(font)
-        design_font.setPixelSize(1000)
-        design_scale = round(layer["size"]) / 1000
-        layout = QTextLayout(
-            layer["text"].replace("\r\n", "\n").replace("\n", "\u2028"), design_font
-        )
-        layout.setTextOption(option)
-        layout.beginLayout()
-        y = 0
-        while y * design_scale < 65536:
-            line = layout.createLine()
-            if not line.isValid():
-                break
-            line.setLineWidth(layer["width"] / design_scale)
-            line.setPosition(QPointF(0, y))
-            y += line.height()
-        layout.endLayout()
-        path = QPainterPath()
-        for run in layout.glyphRuns():
-            glyphs = {}
-            raw = run.rawFont()
-            for index, position in zip(run.glyphIndexes(), run.positions()):
-                if index not in glyphs:
-                    glyphs[index] = raw.pathForGlyph(index)
-                transform = QTransform.fromTranslate(
-                    layer["x"] + position.x() * design_scale,
-                    layer["y"] + position.y() * design_scale,
-                )
-                transform.scale(design_scale, design_scale)
-                path.addPath(transform.map(glyphs[index]))
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(*color(layer["color"])))
-        painter.drawPath(path)
-        painter.restore()
+            transform.scale(design_scale, design_scale)
+            path.addPath(transform.map(glyphs[index]))
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(*color(layer["color"])))
+    painter.drawPath(path)
+    painter.restore()
 
 
 def qimage(image):

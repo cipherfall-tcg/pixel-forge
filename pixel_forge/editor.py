@@ -30,8 +30,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import editing, text_layers
+from . import editing, pixel_tools, text_layers
 from .edit_document import EditDocument
+from .editor_tools import EditorToolsMixin
 from .runtime import worker_command
 from .widgets import AnimatedProgressBar
 
@@ -45,6 +46,7 @@ class PixelCanvas(QWidget):
     changed = Signal()
     sampled = Signal(object)
     inspected = Signal(str)
+    selection_changed = Signal()
 
     def __init__(self, document):
         super().__init__()
@@ -52,6 +54,10 @@ class PixelCanvas(QWidget):
         self.zoom = 12
         self.grid = True
         self.tool = "Pencil"
+        self.brush_size = 1
+        self.filled_rectangle = False
+        self.gesture_tool = None
+        self.gesture_selection = None
         self.ink = (0, 0, 0, 255)
         self.selection = None
         self.before = None
@@ -62,6 +68,7 @@ class PixelCanvas(QWidget):
         self.pan_last = None
         self.print_guides = None
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.refresh()
 
     def refresh(self):
@@ -141,18 +148,58 @@ class PixelCanvas(QWidget):
             0, min(self.document.image.height - 1, y)
         )
 
+    def set_tool(self, tool):
+        self.cancel_gesture()
+        self.tool = tool
+
     def draw(self, point):
-        ink = (0, 0, 0, 0) if self.tool == "Eraser" else self.ink
-        if self.selection is None:
-            ImageDraw.Draw(self.document.image).line((self.last or point, point), fill=ink, width=1)
-        else:
-            painted = self.document.image.copy()
-            ImageDraw.Draw(painted).line((self.last or point, point), fill=ink, width=1)
-            self.document.image = Image.composite(painted, self.document.image, self.mask())
+        ink = (0, 0, 0, 0) if self.gesture_tool == "Eraser" else self.ink
+        self.document.image = pixel_tools.draw(
+            self.document.image,
+            self.last or point,
+            point,
+            ink,
+            self.brush_size,
+            selection=self.selection,
+        )
         self.last = point
         self.refresh()
 
+    def preview_gesture(self, point):
+        if self.gesture_tool == "Move selection":
+            self.document.image, self.selection = pixel_tools.move(
+                self.before,
+                self.gesture_selection,
+                point[0] - self.anchor[0],
+                point[1] - self.anchor[1],
+            )
+            self.selection_changed.emit()
+        elif self.gesture_tool in ("Line", "Rectangle"):
+            self.document.image = pixel_tools.draw(
+                self.before,
+                self.anchor,
+                point,
+                self.ink,
+                self.brush_size,
+                rectangle=self.gesture_tool == "Rectangle",
+                filled=self.filled_rectangle,
+                selection=self.gesture_selection,
+            )
+        self.refresh()
+
+    def cancel_gesture(self):
+        if self.anchor is None and self.before is None:
+            return False
+        if self.before is not None:
+            self.document.image = self.before
+        self.selection = self.gesture_selection
+        self.before = self.anchor = self.last = self.gesture_tool = None
+        self.refresh()
+        self.selection_changed.emit()
+        return True
+
     def mousePressEvent(self, event):
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
         if event.button() == Qt.MouseButton.MiddleButton:
             self.pan_last = event.globalPosition()
             return
@@ -162,14 +209,26 @@ class PixelCanvas(QWidget):
         if self.tool == "Eyedropper":
             self.sampled.emit(self.document.image.getpixel(point))
             return
-        if self.tool == "Select":
-            self.anchor = point
+        self.gesture_selection = self.selection
+        inside = self.selection is not None and (
+            self.selection[0] <= point[0] < self.selection[2]
+            and self.selection[1] <= point[1] < self.selection[3]
+        )
+        if self.tool == "Move selection" and not inside:
+            self.inspected.emit("Select pixels first, then drag inside the selection.")
+            return
+        self.anchor = point
+        self.gesture_tool = (
+            "Move selection" if inside and self.tool in ("Select", "Move selection") else self.tool
+        )
+        if self.gesture_tool == "Select":
             self.selection = (*point, point[0] + 1, point[1] + 1)
+            self.selection_changed.emit()
             self.update()
             return
         self.before = self.document.image.copy()
         self.last = None
-        if self.tool == "Fill":
+        if self.gesture_tool == "Fill":
             mask = editing.matching(self.document.image, self.document.image.getpixel(point), 0)
             if self.document.image.getpixel(point)[3] == 0:
                 mask = np.asarray(self.document.image)[..., 3] == 0
@@ -180,8 +239,11 @@ class PixelCanvas(QWidget):
             array[mask] = self.ink
             self.document.image = Image.fromarray(array)
             self.refresh()
-        else:
+        elif self.gesture_tool in ("Pencil", "Eraser"):
             self.draw(point)
+        else:
+            self.preview_gesture(point)
+        self.selection_changed.emit()
 
     def mouseMoveEvent(self, event):
         if self.pan_last is not None and event.buttons() & Qt.MouseButton.MiddleButton:
@@ -197,27 +259,76 @@ class PixelCanvas(QWidget):
             self.pan_last = event.globalPosition()
             return
         point = self.pixel(event)
-        rgba = self.document.image.getpixel(point)
         self.inspected.emit(
-            f"x {point[0]} · y {point[1]} · RGBA {rgba} · {editing.hex_color(rgba, True)}"
+            f"x {point[0]} · y {point[1]} · RGBA {self.document.image.getpixel(point)}"
         )
-        if event.buttons() & Qt.MouseButton.LeftButton and not self.before_view:
-            if self.tool == "Select" and self.anchor:
+        if (
+            event.buttons() & Qt.MouseButton.LeftButton
+            and not self.before_view
+            and self.anchor is not None
+        ):
+            if self.gesture_tool == "Select":
                 x, y = self.anchor
                 a, b = point
                 self.selection = (min(x, a), min(y, b), max(x, a) + 1, max(y, b) + 1)
+                self.selection_changed.emit()
                 self.update()
-            elif self.before is not None and self.tool != "Fill":
+            elif self.gesture_tool in ("Pencil", "Eraser"):
                 self.draw(point)
+            elif self.gesture_tool != "Fill":
+                self.preview_gesture(point)
 
     def mouseReleaseEvent(self, event):
-        self.pan_last = None
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self.pan_last = None
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.gesture_tool == "Select" and self.anchor is not None:
+            x, y = self.anchor
+            a, b = self.pixel(event)
+            self.selection = (min(x, a), min(y, b), max(x, a) + 1, max(y, b) + 1)
         if self.before is not None:
+            point = self.pixel(event)
+            if self.gesture_tool in ("Line", "Rectangle", "Move selection"):
+                self.preview_gesture(point)
+            elif self.gesture_tool in ("Pencil", "Eraser"):
+                self.draw(point)
             self.document.commit(self.before)
             self.before = None
-            self.last = None
             self.changed.emit()
-        self.anchor = None
+        self.anchor = self.last = self.gesture_tool = None
+        self.selection_changed.emit()
+
+    def keyPressEvent(self, event):
+        directions = {
+            Qt.Key.Key_Left: (-1, 0),
+            Qt.Key.Key_Right: (1, 0),
+            Qt.Key.Key_Up: (0, -1),
+            Qt.Key.Key_Down: (0, 1),
+        }
+        if (
+            event.key() in directions
+            and self.selection
+            and not self.before_view
+            and self.before is None
+        ):
+            if not event.modifiers() & (
+                Qt.KeyboardModifier.ControlModifier
+                | Qt.KeyboardModifier.AltModifier
+                | Qt.KeyboardModifier.MetaModifier
+            ):
+                dx, dy = directions[event.key()]
+                step = 10 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
+                image, self.selection = pixel_tools.move(
+                    self.document.image, self.selection, dx * step, dy * step
+                )
+                self.document.replace(image)
+                self.changed.emit()
+                self.selection_changed.emit()
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
 
 class PaletteModel(QAbstractTableModel):
@@ -551,7 +662,7 @@ class OperationControls(QWidget):
         return params
 
 
-class EditorDialog(QDialog):
+class EditorDialog(EditorToolsMixin, QDialog):
     draft_changed = Signal()
 
     def __init__(self, image, parent=None, *, state=None, max_mp=16):
@@ -568,10 +679,34 @@ class EditorDialog(QDialog):
         self.preview = None
         self.preview_params = None
         layout = QVBoxLayout(self)
+        tool_row = QHBoxLayout()
         row = QHBoxLayout()
         self.tools = QComboBox()
-        self.tools.addItems(["Pencil", "Eraser", "Eyedropper", "Fill", "Select"])
-        row.addWidget(self.tools)
+        self.tools.addItems(
+            [
+                "Pencil",
+                "Eraser",
+                "Line",
+                "Rectangle",
+                "Eyedropper",
+                "Fill",
+                "Select",
+                "Move selection",
+            ]
+        )
+        tool_row.addWidget(QLabel("Tool"))
+        tool_row.addWidget(self.tools)
+        self.brush_size = QSpinBox()
+        self.brush_size.setRange(1, 128)
+        self.brush_size.setSuffix(" px")
+        self.brush_size.setAccessibleName("Brush and stroke size")
+        tool_row.addWidget(QLabel("Brush / stroke"))
+        tool_row.addWidget(self.brush_size)
+        self.filled_shape = QCheckBox("Filled rectangle")
+        self.filled_shape.setEnabled(False)
+        tool_row.addWidget(self.filled_shape)
+        tool_row.addStretch()
+        layout.addLayout(tool_row)
         self.ink = QPushButton("Ink color…")
         self.ink.clicked.connect(self.pick_ink)
         row.addWidget(self.ink)
@@ -604,6 +739,7 @@ class EditorDialog(QDialog):
         panel = QWidget()
         side = QVBoxLayout(panel)
         self.operations = OperationControls()
+        self.build_selection_controls(side)
         from .text_ui import TextLayerPanel
 
         self.text_panel = TextLayerPanel(self.document)
@@ -613,12 +749,15 @@ class EditorDialog(QDialog):
         self.text_toggle.toggled.connect(self.text_panel.setVisible)
         self.text_panel.setVisible(bool(self.document.text_layers))
         side.addWidget(self.text_toggle)
-        add_text = QPushButton("Add text layer")
-        add_text.clicked.connect(self.text_panel.add)
-        side.addWidget(add_text)
+        self.add_text_button = QPushButton("Add text layer")
+        self.add_text_button.clicked.connect(self.text_panel.add)
+        side.addWidget(self.add_text_button)
         side.addWidget(self.text_panel)
         self.text_panel.changed.connect(self.text_changed)
-        self.guides = QCheckBox("Show print trim / safe-area guides")
+        self.guides = QCheckBox("Show print guides")
+        self.guides.setToolTip(
+            "Preview trim and safe-area boundaries from the current print export settings."
+        )
         self.guides.toggled.connect(self.toggle_print_guides)
         side.addWidget(self.guides)
         side.addWidget(self.operations)
@@ -638,8 +777,6 @@ class EditorDialog(QDialog):
         self.cancel_preview.clicked.connect(self.discard_preview)
         side.addWidget(self.cancel_preview)
         for title, callback in [
-            ("Deselect", self.deselect),
-            ("Select all", self.select_all),
             ("Crop to selection", self.crop),
             ("Trim transparency", lambda: self.local_operation("trim", {})),
         ]:
@@ -676,7 +813,13 @@ class EditorDialog(QDialog):
         cancel.clicked.connect(self.reject)
         bottom.addWidget(cancel)
         layout.addLayout(bottom)
-        self.tools.currentTextChanged.connect(lambda text: setattr(self.canvas, "tool", text))
+        self.tools.currentTextChanged.connect(self.tool_changed)
+        self.brush_size.valueChanged.connect(
+            lambda value: setattr(self.canvas, "brush_size", value)
+        )
+        self.filled_shape.toggled.connect(
+            lambda value: setattr(self.canvas, "filled_rectangle", value)
+        )
         self.canvas.sampled.connect(self.set_ink)
         self.canvas.inspected.connect(self.status.setText)
         self.canvas.changed.connect(self.changed)
@@ -686,18 +829,22 @@ class EditorDialog(QDialog):
             lambda value: (setattr(self.canvas, "grid", value), self.canvas.update())
         )
         self.before.toggled.connect(
-            lambda value: (setattr(self.canvas, "before_view", value), self.canvas.refresh())
+            lambda value: (
+                self.canvas.cancel_gesture(),
+                setattr(self.canvas, "before_view", value),
+                self.canvas.refresh(),
+                self.update_canvas_actions(),
+            )
         )
         for shortcut, callback in [
             (QKeySequence.StandardKey.Undo, self.undo),
             (QKeySequence.StandardKey.Redo, self.redo),
-            (QKeySequence.StandardKey.SelectAll, self.select_all),
-            ("Escape", self.deselect),
         ]:
-            action = QAction(self)
+            action = QAction(self.canvas)
             action.setShortcut(shortcut)
+            action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
             action.triggered.connect(callback)
-            self.addAction(action)
+            self.canvas.addAction(action)
         self.set_ink((0, 0, 0, 255))
         self.zoom_changed(self.zoom.value())
         self.changed()
@@ -730,12 +877,16 @@ class EditorDialog(QDialog):
         self.canvas.refresh()
 
     def deselect(self):
+        if self.canvas.cancel_gesture():
+            return
         self.canvas.selection = None
         self.canvas.update()
+        self.canvas.selection_changed.emit()
 
     def select_all(self):
         self.canvas.selection = (0, 0, *self.document.image.size)
         self.canvas.update()
+        self.canvas.selection_changed.emit()
 
     def changed(self):
         self.canvas.refresh()
@@ -744,6 +895,7 @@ class EditorDialog(QDialog):
         if self.document.history_trimmed:
             self.status.setText("Oldest undo records were discarded at the 256 MiB limit.")
         self.operations.mapping = None
+        self.update_canvas_actions()
         self.draft_changed.emit()
 
     def text_changed(self):
@@ -760,6 +912,8 @@ class EditorDialog(QDialog):
         self.canvas.update()
 
     def undo(self):
+        if self.canvas.cancel_gesture():
+            return
         if self.process or self.preview is not None:
             return
         self.document.undo()
@@ -768,6 +922,8 @@ class EditorDialog(QDialog):
         self.changed()
 
     def redo(self):
+        if self.canvas.cancel_gesture():
+            return
         if self.process or self.preview is not None:
             return
         self.document.redo()
@@ -776,6 +932,8 @@ class EditorDialog(QDialog):
         self.changed()
 
     def local_operation(self, operation, params):
+        if not self.canvas_editable():
+            return
         try:
             image = editing.apply(self.document.image, operation, params, max_mp=self.max_mp)
             self.document.replace(image, layers=self.operation_layers(operation, params))
@@ -859,6 +1017,7 @@ class EditorDialog(QDialog):
         self.apply.setEnabled(False)
         self.processing.setValue(0)
         self.processing.set_active(True)
+        self.update_canvas_actions()
         self.status.setText("Processing preview… Cancel is available.")
         process.start()
 
@@ -875,6 +1034,7 @@ class EditorDialog(QDialog):
         self.canvas.setEnabled(True)
         self.apply.setEnabled(True)
         self.text_panel.setEnabled(self.preview is None)
+        self.update_canvas_actions()
 
     def preview_finished(self, process, target, code):
         if self.process is not process:
@@ -929,6 +1089,7 @@ class EditorDialog(QDialog):
         self.canvas.setEnabled(True)
         self.canvas.refresh()
         self.text_panel.setEnabled(True)
+        self.update_canvas_actions()
 
     def accept_preview(self):
         if self.preview is None:
@@ -946,6 +1107,9 @@ class EditorDialog(QDialog):
         self.status.setText("Operation applied. Undo is available.")
 
     def finish(self):
+        if self.canvas.anchor is not None or self.canvas.before is not None:
+            self.status.setText("Finish or cancel the canvas gesture first.")
+            return
         if self.process:
             return
         if self.preview is not None:
@@ -959,11 +1123,13 @@ class EditorDialog(QDialog):
     def keep_draft(self):
         if self.process:
             return
+        self.canvas.cancel_gesture()
         self.discard_preview()
         self.applied = False
         self.accept()
 
     def reject(self):
+        self.canvas.cancel_gesture()
         if self.process:
             self.discard_preview()
         if self.document.dirty:
@@ -980,6 +1146,7 @@ class EditorDialog(QDialog):
         super().reject()
 
     def done(self, result):
+        self.canvas.cancel_gesture()
         if self.process:
             self.discard_preview()
         super().done(result)

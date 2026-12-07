@@ -85,6 +85,24 @@ class TextLayerPanel(QGroupBox):
         self.align.addItems(["Left", "Center", "Right"])
         self.align.currentIndexChanged.connect(self.update_layer)
         form.addRow("Alignment", self.align)
+        self.orientation = QComboBox()
+        self.orientation.setMinimumContentsLength(12)
+        self.orientation.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        for name, basis in (
+            ("Normal", [1, 0, 0, 1]),
+            ("90° clockwise", [0, 1, -1, 0]),
+            ("180°", [-1, 0, 0, -1]),
+            ("90° counterclockwise", [0, -1, 1, 0]),
+            ("Mirror horizontal", [-1, 0, 0, 1]),
+            ("Mirror vertical", [1, 0, 0, -1]),
+            ("Mirror + 90° clockwise", [0, -1, -1, 0]),
+            ("Mirror + 90° counterclockwise", [0, 1, 1, 0]),
+        ):
+            self.orientation.addItem(name, basis)
+        self.orientation.currentIndexChanged.connect(self.update_layer)
+        form.addRow("Orientation", self.orientation)
         self.color = QLineEdit("#ffffffff")
         self.color.editingFinished.connect(self.update_layer)
         color_row = QHBoxLayout()
@@ -129,6 +147,7 @@ class TextLayerPanel(QGroupBox):
             self.text,
             self.font,
             self.align,
+            self.orientation,
             self.color,
             *self.fields.values(),
             *self.styles.values(),
@@ -144,6 +163,13 @@ class TextLayerPanel(QGroupBox):
             widget.setValue(layer[key])
         self.color.setText(layer["color"])
         self.align.setCurrentText(layer["align"].title())
+        self.orientation.setCurrentIndex(
+            next(
+                i
+                for i in range(self.orientation.count())
+                if self.orientation.itemData(i) == layer["basis"]
+            )
+        )
         for key, widget in self.styles.items():
             widget.setChecked(layer[key])
         self.updating = False
@@ -189,6 +215,7 @@ class TextLayerPanel(QGroupBox):
                 font=self.font.currentFont().family(),
                 color=hex_color(color(self.color.text()), True),
                 align=self.align.currentText().lower(),
+                basis=self.orientation.currentData(),
                 **{key: widget.value() for key, widget in self.fields.items()},
                 **{key: widget.isChecked() for key, widget in self.styles.items()},
             )
