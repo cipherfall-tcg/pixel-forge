@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.3.1
 
 - Fixed Windows headless text/font discovery for editable layers and print exports.
 

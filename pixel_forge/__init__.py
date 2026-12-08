@@ -5,4 +5,4 @@ from .runtime import configure_qt_fonts as _configure_qt_fonts
 # Configure font discovery before any GUI, worker, or CLI creates a Qt application.
 _configure_qt_fonts()
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
