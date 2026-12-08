@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- Fixed Windows headless text/font discovery for editable layers and print exports.
+
 - Added 1–128 px brushes, line/rectangle drawing with live previews, selection
   move/copy/cut/paste/clear, and horizontal/vertical flips and 90-degree rotations.
   Canvas transforms preserve editable lettering, with project/recovery support.

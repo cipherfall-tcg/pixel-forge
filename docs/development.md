@@ -18,6 +18,11 @@ the GUI worker registry. `model.py` owns the temporary tree/cache and A/B state.
 `gui.py` presents it; `worker.py` executes one JSON request per isolated process.
 There is no network server or persistent user-project database.
 
+On Windows, package initialization sets `QT_QPA_FONTDIR` to the installed
+`SystemRoot/Fonts` directory before Qt starts, unless the user already supplied
+that variable. Qt's offscreen backend needs this path for editable lettering and
+headless PNG/PDF export workers; no system fonts are bundled or redistributed.
+
 ## Test
 
 ```sh

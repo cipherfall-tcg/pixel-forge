@@ -20,6 +20,34 @@ from scripts.package_smoke import run_smoke
 
 
 class PackagingTests(unittest.TestCase):
+    def test_windows_offscreen_fonts_use_system_directory_and_respect_overrides(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fonts = Path(directory) / "Fonts"
+            fonts.mkdir()
+            for variable in ("SystemRoot", "WINDIR"):
+                with (
+                    patch.object(runtime.sys, "platform", "win32"),
+                    patch.dict(os.environ, {variable: directory}, clear=True),
+                ):
+                    runtime.configure_qt_fonts()
+                    self.assertEqual(os.environ["QT_QPA_FONTDIR"], str(fonts))
+                    os.environ["QT_QPA_FONTDIR"] = "custom-fonts"
+                    runtime.configure_qt_fonts()
+                    self.assertEqual(os.environ["QT_QPA_FONTDIR"], "custom-fonts")
+            fonts.rmdir()
+            with (
+                patch.object(runtime.sys, "platform", "win32"),
+                patch.dict(os.environ, {"SystemRoot": directory}, clear=True),
+            ):
+                runtime.configure_qt_fonts()
+                self.assertNotIn("QT_QPA_FONTDIR", os.environ)
+            with (
+                patch.object(runtime.sys, "platform", "linux"),
+                patch.dict(os.environ, {"SystemRoot": directory}, clear=True),
+            ):
+                runtime.configure_qt_fonts()
+                self.assertNotIn("QT_QPA_FONTDIR", os.environ)
+
     def test_release_has_ten_distinct_archives_and_gui_disk_images(self):
         names = expected_archives("v0.1.4")
         self.assertEqual(len(names), 10)
