@@ -151,6 +151,7 @@ class EditorToolGuiTests(unittest.TestCase):
         self.assertEqual(ed.document.image.getpixel((2, 3)), (0, 255, 0, 120))
         ed.undo()
         ed.text_panel.add()
+        self.assertEqual(len(ed.document.text_layers), 1, ed.status.text())
         ed.text_panel.fields["size"].setValue(6)
         ed.text_panel.fields["x"].setValue(2)
         ed.text_panel.fields["y"].setValue(3)
