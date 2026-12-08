@@ -57,7 +57,8 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
       - name: Run conversion, model and native Qt tests
-        run: uv run python -m unittest discover -s tests -v
+        timeout-minutes: 15
+        run: uv run python -m unittest discover -s tests -v -f
       - name: Verify documented CLI examples
         run: uv run python scripts/verify_examples.py
       - name: Source CLI smoke test
