@@ -89,3 +89,7 @@ uv run pixel-forge --help
 The project code/documentation are GNU AGPL-3.0-or-later. Copyright © 2026
 Cipherfall. See [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md), and
 [Mac signing setup](docs/macos-signing.md).
+
+## Shared artwork library
+
+Shared branding, digital icons, dice, card templates, fonts and marketing/print masters are cataloged in the [canonical Content artwork library](https://github.com/cipherfall-tcg/content/tree/222c3b921192f8b10c6a49b2718b670146123ea9/design/assets), with file-level provenance, hashes, previews and review notes. Keep shared originals there and derive product-specific exports from a pinned Content revision. See its follow-up issue register for planned integrations and outstanding font, mapping and print/export specifications.
