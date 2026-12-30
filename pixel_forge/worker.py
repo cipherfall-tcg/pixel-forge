@@ -1,4 +1,4 @@
-"""One JSON request per isolated process. Successful replies are JSON only."""
+"""One JSON request per isolated process. Optional progress events precede the final JSON reply."""
 
 import json
 import os
@@ -10,6 +10,7 @@ from PIL import Image
 
 from . import artwork
 from .methods import dispatch
+from .progress import report, reporting
 
 
 def preview(path, target, max_side=256):
@@ -28,7 +29,13 @@ def preview(path, target, max_side=256):
     image.save(target)
 
 
-def execute(request):
+def execute(request, progress=None):
+    with reporting(progress):
+        report("Reading request")
+        return _execute(request)
+
+
+def _execute(request):
     os.environ["PIXEL_FORGE_RENDERER"] = "qt"
     kind = request.get("kind", "convert")
     source = Path(request["source"])
@@ -57,6 +64,7 @@ def execute(request):
     elif kind in ("palette_analyze", "palette_suggest"):
         from . import editing
 
+        report("Loading palette source")
         image = editing.load(source, max_mp=request.get("max_mp", 128))
         data = (
             editing.palette(image)
@@ -64,6 +72,7 @@ def execute(request):
             else editing.suggest_palette(image, request.get("count", 16), request.get("keep", []))
         )
         target = Path(request["target"])
+        report("Writing palette result")
         target.write_text(json.dumps(data), encoding="utf-8")
         return dict(path=str(target), size=list(image.size), preview=None)
     elif kind == "edit":
@@ -71,6 +80,7 @@ def execute(request):
 
         params = dict(request.get("params", {}))
         if request["operation"] == "reduce_palette" and "mapping" not in params:
+            report("Loading palette source")
             params["mapping"] = suggest_palette(
                 load(source, size=request.get("raster_size"), max_mp=request.get("max_mp", 16)),
                 int(params.get("count", 16)),
@@ -87,11 +97,13 @@ def execute(request):
         )
     elif kind == "export-png":
         target = Path(request["target"])
+        report("Loading export source")
         if request.get("text_layers"):
             from .text_layers import render
 
             base = artwork.read_image(source)
             height = max(1, round(base.height * request["width"] / base.width))
+            report("Rendering image and text layers")
             image = render(
                 base,
                 request["text_layers"],
@@ -102,23 +114,28 @@ def execute(request):
         elif source.suffix.lower() == ".svg":
             root = ET.fromstring(source.read_bytes())
             ratio = request["width"] / float(root.attrib["width"])
+            report("Rasterizing vector artwork")
             image = artwork.render(source.read_bytes(), ratio)
         else:
             image = artwork.read_image(source)
             height = max(1, round(image.height * request["width"] / image.width))
+            report("Resizing image (Lanczos)")
             image = image.resize((request["width"], height), Image.Resampling.LANCZOS)
+        report("Writing PNG")
         image.save(target, format="PNG")
         path = target
     elif kind == "inspect":
         path = source
     else:
         raise ValueError("Unknown worker request")
+    report("Inspecting result")
     if path.suffix.lower() == ".svg":
         root = ET.fromstring(path.read_bytes())
         size = [max(1, round(float(root.attrib[k]))) for k in ("width", "height")]
     else:
         size = list(artwork.read_image(path).size)
     if request.get("preview"):
+        report("Generating preview")
         preview(path, Path(request["preview"]))
     return dict(
         path=str(path),
@@ -132,7 +149,12 @@ def execute(request):
 def main():
     try:
         request = json.loads(sys.stdin.buffer.read())
-        result = execute(request)
+        send = (
+            (lambda event: print(json.dumps(event), flush=True))
+            if request.get("report_progress")
+            else None
+        )
+        result = execute(request, send)
         print(json.dumps(dict(ok=True, **result)), flush=True)
         return 0
     except Exception as exc:

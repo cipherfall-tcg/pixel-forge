@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import artwork, text_layers
 from .editing import check_size
+from .progress import report
 
 
 @dataclass(frozen=True)
@@ -199,8 +200,10 @@ def atomic_output(target, assets):
 def export_png(asset, target, spec, *, max_mp=128):
     if Path(target).suffix.lower() != ".png":
         raise ValueError("Print image output must be PNG")
+    report("Rendering print artwork")
     image = text_layers.pillow(raster(asset, spec, max_mp=max_mp))
     with atomic_output(target, [asset]) as temporary:
+        report("Writing print PNG")
         image.save(temporary, format="PNG", dpi=(spec.dpi, spec.dpi))
     return Path(target)
 
@@ -228,6 +231,7 @@ def export_pdf(assets, target, spec, *, max_mp=128):
     pages = math.ceil(len(assets) / per_page)
     text_layers.ensure_application()
     with atomic_output(target, assets) as temporary:
+        report("Preparing PDF proof sheets")
         writer = QPdfWriter(str(temporary))
         writer.setResolution(72)
         writer.setTitle("Pixel Forge print proof")
@@ -247,6 +251,7 @@ def export_pdf(assets, target, spec, *, max_mp=128):
             raise OSError("Could not create the PDF proof sheet")
         painter.setRenderHint(QPainter.RenderHint.LosslessImageRendering, True)
         try:
+            report("Rendering PDF cards", 0, len(assets), "cards")
             for index, asset in enumerate(assets):
                 slot = index % per_page
                 if slot == 0:
@@ -308,7 +313,9 @@ def export_pdf(assets, target, spec, *, max_mp=128):
 
                 label = QFontMetricsF(font).elidedText(label, Qt.TextElideMode.ElideRight, width)
                 painter.drawText(QRectF(x, y + height + 3, width, 5), label)
+                report("Rendering PDF cards", index + 1, len(assets), "cards")
         finally:
+            report("Finalizing PDF")
             painter.end()
         del writer
     return dict(path=str(target), pages=pages, cards=len(assets))

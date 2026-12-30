@@ -57,6 +57,7 @@ from . import __version__
 from .methods import METHODS, dimensions, extension, parameters
 from .model import Comparison, Node, Session, Workspace, unique_path
 from .pixel_svg import decode as decode_pixel_svg
+from .progress_ui import ProgressDetails, WorkerFeedback
 from .runtime import worker_command
 from .theme import ACCENT, BACKGROUND, MUTED, TEXT
 from .widgets import AnimatedProgressBar
@@ -698,6 +699,8 @@ class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
         self.progress = AnimatedProgressBar()
         self.progress.setValue(0)
         right_layout.addWidget(self.progress)
+        self.progress_details = ProgressDetails()
+        right_layout.addWidget(self.progress_details)
         self.cancel_button = button("Cancel processing", self.cancel, "quiet")
         self.cancel_button.setEnabled(False)
         right_layout.addWidget(self.cancel_button)
@@ -1048,6 +1051,12 @@ class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
             try:
                 request = self.recipe_request(workspace, context)
             except (OSError, ValueError, KeyError) as error:
+                self.progress_details.begin(
+                    f"{workspace.source.name} · {context['recipe_name']} · "
+                    f"step {context['recipe_step']}/{context['recipe_count']}"
+                )
+                self.progress_details.update_progress(dict(stage="Preparing recipe step"))
+                self.progress_details.finish("Failed")
                 self.fail_recipe(workspace, request, context, str(error))
                 self.jobs_done += 1
                 self.progress.setValue(self.jobs_done)
@@ -1068,13 +1077,15 @@ class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
         self.status.setText(workspace.source.name + ": " + workspace.status)
         process = QProcess(self)
         self.process = process
-        self.stdout = b""
-        self.stderr = b""
+        WorkerFeedback(
+            process,
+            request,
+            self.progress_details,
+            workspace.source.name + " · " + workspace.status.removeprefix("Processing: "),
+        )
         command = worker_command()
         process.setProgram(command[0])
         process.setArguments(command[1:])
-        process.readyReadStandardOutput.connect(lambda: self.read_process(process, False))
-        process.readyReadStandardError.connect(lambda: self.read_process(process, True))
         process.finished.connect(
             lambda code, status: self.finished(process, request, context, code)
         )
@@ -1088,32 +1099,17 @@ class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
         process.start()
 
     def process_error(self, process, error):
-        if error == QProcess.ProcessError.FailedToStart:
-            self.stderr = process.errorString().encode()
+        if error == QProcess.ProcessError.FailedToStart and self.process is process:
+            process.feedback.stderr = process.errorString()
             self.finished(process, *self.current, -1)
-
-    def read_process(self, process, stderr):
-        data = bytes(process.readAllStandardError() if stderr else process.readAllStandardOutput())
-        if stderr:
-            self.stderr += data
-        else:
-            self.stdout += data
 
     def finished(self, process, request, context, code):
         if self.process is not process:
             return
         workspace = self.workspaces[context["workspace"]]
         session = workspace.session
-        self.read_process(process, False)
-        self.read_process(process, True)
         try:
-            if not self.stdout.strip():
-                raise RuntimeError(
-                    self.stderr.decode(errors="replace")[-1200:] or "Worker exited without a result"
-                )
-            result = json.loads(self.stdout.decode().strip().splitlines()[-1])
-            if code or not result.get("ok"):
-                raise ValueError(result.get("error", "Worker failed"))
+            result = process.feedback.result(code)
             if context["kind"] == "export":
                 workspace.status = context.get("label", "Image") + " exported: " + result["path"]
             else:
@@ -1161,7 +1157,8 @@ class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
                         self.update_input()
                         self.select_node(node.id)
         except Exception as exc:
-            message = str(exc) or self.stderr.decode(errors="replace")[-800:]
+            message = str(exc) or process.feedback.stderr[-800:]
+            self.progress_details.finish("Failed")
             workspace.status = "Failed: " + context.get("label", request["kind"]) + " — " + message
             if context.get("recipe_run"):
                 self.fail_recipe(workspace, request, context, message)
@@ -1870,6 +1867,7 @@ class Window(PrintMixin, RecipeMixin, EditingProjectMixin, QMainWindow):
         if self.process:
             process = self.process
             self.process = None
+            process.feedback.stop()
             try:
                 import psutil
 

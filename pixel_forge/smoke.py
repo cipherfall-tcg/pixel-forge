@@ -51,10 +51,16 @@ def main():
             assert not app.windowIcon().isNull(), "Application icon missing"
             assert not window.views[1].scene().items(), "Original must not be duplicated in B"
             root = window.session.input
+            previous_events = window.progress_details.events_seen
             window.generate()
             wait()
             assert len(window.round_results) == 12, window.status.text() + str(window.failed)
             assert not window.failed, str(window.failed)
+            assert window.progress_details.events_seen > previous_events, (
+                "Effect progress events missing"
+            )
+            assert not window.progress_details.timer.isActive(), "Task timer still running"
+            assert "Completed" in window.progress_details.text()
             first = window.round_results.copy()
             assert window.comparison, "Comparison should start without a Start button"
             window.choose("b")
@@ -212,6 +218,7 @@ def main():
                 text_layers=True,
                 print_exports=True,
                 editor_tools=True,
+                per_effect_progress=True,
                 product="gui",
                 methods=12,
                 branching=True,

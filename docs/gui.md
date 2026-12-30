@@ -219,6 +219,17 @@ A single worker runs at a time. Completed results appear progressively. Use
 results stay available. Failed conversions show an error and can be retried with
 **Process → Retry failed effects**. If a dependency is unavailable, see Troubleshooting.
 
+Below the task counter, live processing details identify the image/effect (and
+recipe step), current stage, elapsed task time, and elapsed time in that stage.
+The timers keep running during long backend calls. Pixelpure reports scanned rows
+and SVG rectangles; palette suggestions report selected/mapped colors; PDF proof
+sheets report rendered cards. Counts describe only that stage. Backends that
+provide no measurable intermediate work show their stage and timing instead.
+The percentage remains the fraction of finished tasks, with no estimated effect
+percentage or time remaining. Completion, failure, or cancellation stops the timer
+and retains the task's elapsed time until the next task starts. Editor previews,
+batch previews, palette dialogs, and queued exports use the same feedback.
+
 ## Inspect and choose
 
 Click a candidate or history node to inspect it beside the current input. Both

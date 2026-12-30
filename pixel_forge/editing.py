@@ -11,6 +11,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 from . import artwork
 from .pixel_svg import decode
+from .progress import report
 
 OPERATIONS = (
     "add_outline",
@@ -105,6 +106,7 @@ def lab(rgb):
 
 
 def palette(image):
+    report("Counting palette colors")
     array = np.asarray(image.convert("RGBA"))
     visible = array[..., 3] > 0
     colors, counts = np.unique(array[..., :3][visible], axis=0, return_counts=True)
@@ -148,18 +150,23 @@ def suggest_palette(image, count=16, keep=()):
     weights = np.sqrt(np.array([e["count"] for e in entries]))
     for index in indexes:
         distances = np.minimum(distances, np.linalg.norm(values - values[index], axis=1))
-    while len(indexes) < min(count, len(colors)):
+    target_count = min(count, len(colors))
+    report("Selecting palette colors", len(indexes), target_count, "colors")
+    while len(indexes) < target_count:
         index = int(np.argmax(distances * weights))
         indexes.append(index)
         distances = np.minimum(distances, np.linalg.norm(values - values[index], axis=1))
+        report("Selecting palette colors", len(indexes), target_count, "colors")
     # Chunk comparisons so large JPEG palettes do not create a huge distance tensor.
     mapping = {}
+    report("Mapping palette colors", 0, len(colors), "colors")
     for start in range(0, len(colors), 4096):
         nearest = np.argmin(
             np.linalg.norm(values[start : start + 4096, None] - values[indexes], axis=2), axis=1
         )
         for offset, index in enumerate(nearest):
             mapping[colors[start + offset]] = colors[indexes[index]]
+        report("Mapping palette colors", min(start + 4096, len(colors)), len(colors), "colors")
     return mapping
 
 
@@ -339,9 +346,10 @@ def edit_file(
     if target.suffix.lower() != ".png":
         raise ValueError("Editing output must be PNG")
     artwork.check_target(input_file, target, overwrite)
-    result = apply(
-        load(input_file, size=raster_size, max_mp=max_mp), operation, params, max_mp=max_mp
-    )
+    report("Loading edit source")
+    image = load(input_file, size=raster_size, max_mp=max_mp)
+    report("Applying " + operation.replace("_", " "))
+    result = apply(image, operation, params, max_mp=max_mp)
     return artwork.save_result(input_file, target, artwork.png_bytes(result), overwrite)
 
 

@@ -15,6 +15,8 @@ from urllib.parse import quote
 
 from PIL import Image
 
+from .progress import report
+
 RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg")
 INPUT_EXTENSIONS = (*RASTER_EXTENSIONS, ".svg")
 SVG = "http://www.w3.org/2000/svg"
@@ -34,6 +36,7 @@ def pixel_perfect(image):
     width, height = image.size
     pixels = image.load()
     active, rectangles = {}, []
+    report("Scanning pixel rows", 0, height, "rows")
     for y in range(height):
         current = {}
         x = 0
@@ -50,8 +53,10 @@ def pixel_perfect(image):
             x = end
         rectangles.extend(active.values())
         active = current
+        report("Scanning pixel rows", y + 1, height, "rows")
     rectangles.extend(active.values())
     groups = defaultdict(list)
+    report("Grouping pixel rectangles")
     for x, y, w, h, color in rectangles:
         groups[color].append((x, y, w, h))
     root = ET.Element(
@@ -64,6 +69,8 @@ def pixel_perfect(image):
             "data-pixel-forge": "pixelpure",
         },
     )
+    count = 0
+    report("Building SVG", 0, len(rectangles), "rectangles")
     for (r, g, b, alpha), rects in sorted(groups.items()):
         attributes = {"fill": f"#{r:02x}{g:02x}{b:02x}"}
         if alpha != 255:
@@ -75,6 +82,10 @@ def pixel_perfect(image):
                 f"{{{SVG}}}rect",
                 dict(x=str(x), y=str(y), width=str(w), height=str(h)),
             )
+            count += 1
+            if count % 256 == 0 or count == len(rectangles):
+                report("Building SVG", count, len(rectangles), "rectangles")
+    report("Serializing SVG")
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -91,6 +102,7 @@ def trace(image, mode, scale):
     width, height = image.size
     nearest = mode == "upscale-trace"
     resampling = Image.Resampling.NEAREST if nearest else Image.Resampling.BICUBIC
+    report("Preparing trace pixels")
     enlarged = image.resize((width * scale, height * scale), resampling)
     config = vtracer.Config(
         mode="spline",
@@ -101,6 +113,7 @@ def trace(image, mode, scale):
         simplify=None,
         path_precision=3,
     )
+    report("Tracing curves (VTracer)")
     result = vtracer.convert_pixels(enlarged.tobytes(), *enlarged.size, config)
     root = ET.fromstring(result)
     # Geometry is expressed in enlarged coordinates, but logical size stays original.
@@ -184,6 +197,7 @@ def check_target(source, target, overwrite):
 def save_result(source, target, data, overwrite):
     check_target(source, target, overwrite)
     target.parent.mkdir(parents=True, exist_ok=True)
+    report("Writing output")
     with target.open("wb" if overwrite else "xb") as stream:
         stream.write(data)
     return target.resolve()
@@ -193,6 +207,7 @@ def png_bytes(image):
     from io import BytesIO
 
     stream = BytesIO()
+    report("Encoding PNG")
     image.save(stream, format="PNG")
     return stream.getvalue()
 
@@ -203,7 +218,9 @@ def pixelpure(input_file, output_file=None, *, overwrite=False):
     if target.suffix.lower() != ".svg":
         raise ValueError("pixelpure output must be SVG")
     check_target(input_file, target, overwrite)
-    return save_result(input_file, target, pixel_perfect(read_image(input_file)), overwrite)
+    report("Loading input")
+    image = read_image(input_file)
+    return save_result(input_file, target, pixel_perfect(image), overwrite)
 
 
 def nearest_neighbor(input_file, output_file=None, *, scale=4, overwrite=False):
@@ -217,7 +234,9 @@ def nearest_neighbor(input_file, output_file=None, *, scale=4, overwrite=False):
             "nearest_neighbor output must be SVG for SVG input, or PNG for raster input"
         )
     check_target(input_file, target, overwrite)
+    report("Loading input")
     image = read_image(input_file)
+    report("Resizing pixels (nearest-neighbor)")
     enlarged = image.resize(tuple(d * scale for d in image.size), Image.Resampling.NEAREST)
     data = pixel_perfect(enlarged) if extension == ".svg" else png_bytes(enlarged)
     return save_result(input_file, target, data, overwrite)
@@ -246,10 +265,12 @@ def scale(input_file, output_file=None, *, factor=4, overwrite=False):
     if target.suffix.lower() != ".svg":
         raise ValueError("plain scale output must be SVG")
     check_target(input_file, target, overwrite)
+    report("Loading vector source")
     if Path(input_file).suffix.lower() == ".svg":
         root = ET.fromstring(Path(input_file).read_bytes())
     else:
         root = ET.fromstring(pixel_perfect(read_image(input_file)))
+    report("Scaling vector geometry")
     width, height = float(root.attrib["width"]), float(root.attrib["height"])
     if "viewBox" not in root.attrib:
         root.set("viewBox", f"0 0 {width:g} {height:g}")
@@ -266,8 +287,10 @@ def resample_file(input_file, output_file, factor, method, token, overwrite):
     if target.suffix.lower() != extension:
         raise ValueError(f"{token} output must be SVG for SVG input, or PNG for raster input")
     check_target(input_file, target, overwrite)
+    report("Loading input")
     image = read_image(input_file)
     dimensions = tuple(max(1, round(d * factor)) for d in image.size)
+    report("Resizing pixels (" + token.title() + ")")
     resized = image.resize(dimensions, method)
     data = pixel_perfect(resized) if extension == ".svg" else png_bytes(resized)
     return save_result(input_file, target, data, overwrite)
@@ -301,8 +324,10 @@ def pixel_art_file(input_file, output_file, method, factor, overwrite):
         ) from exc
     if scalerack.__version__ != "0.3.1":
         raise RuntimeError("Use scalerack==0.3.1 for reproducible pixel-art scaling")
+    report("Loading input")
     image = read_image(input_file)
     options = {"factor": factor} if method == "xbrz" else {}
+    report("Scaling pixels (" + method + ")")
     resized = getattr(scalerack, method)(image, **options)
     if not isinstance(resized, Image.Image) or resized.mode != "RGBA":
         raise RuntimeError(f"{method} backend did not return an RGBA image")
@@ -347,6 +372,7 @@ def depixelization(input_file, output_file=None, *, optimize=False, overwrite=Fa
     if target.suffix.lower() != ".svg":
         raise ValueError("depixelization output must be SVG")
     check_target(input_file, target, overwrite)
+    report("Loading input")
     image = read_image(input_file)
     if image.getchannel("A").getbbox() is None:
         return save_result(input_file, target, pixel_perfect(image), overwrite)
@@ -358,6 +384,7 @@ def depixelization(input_file, output_file=None, *, optimize=False, overwrite=Fa
             "Depixelization requires the bundled Node runtime or Node.js >=18 and npm ci"
         )
     bridge = Path(__file__).with_name("depixelize.mjs")
+    report("Depixelizing regions and curves")
     try:
         result = subprocess.run(
             [
@@ -377,6 +404,7 @@ def depixelization(input_file, output_file=None, *, optimize=False, overwrite=Fa
     if result.returncode:
         error = result.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"Depixelization failed; run npm ci in {bridge.parent}. {error}")
+    report("Preparing vector output")
     root = ET.fromstring(result.stdout)
     if root.tag != f"{{{SVG}}}svg" or root.findall(f".//{{{SVG}}}image"):
         raise RuntimeError("Depixelization backend did not return vector SVG")
@@ -418,9 +446,9 @@ def smooth(input_file, output_file=None, *, preset="detail", pre_scale=1, overwr
         raise ValueError("smooth output must be SVG")
     check_target(input_file, target, overwrite)
     mode = "upscale-trace" if preset == "detail" else "smooth"
-    return save_result(
-        input_file, target, trace(read_image(input_file), mode, pre_scale), overwrite
-    )
+    report("Loading input")
+    image = read_image(input_file)
+    return save_result(input_file, target, trace(image, mode, pre_scale), overwrite)
 
 
 def render_file(input_file, output_file=None, *, scale=4, overwrite=False):

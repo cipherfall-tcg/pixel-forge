@@ -18,6 +18,16 @@ the GUI worker registry. `model.py` owns the temporary tree/cache and A/B state.
 `gui.py` presents it; `worker.py` executes one JSON request per isolated process.
 There is no network server or persistent user-project database.
 
+GUI worker requests opt into live telemetry with `report_progress: true`. Stdout
+then contains flushed JSON lines with `event: "progress"`, `stage`, and optional
+`completed`, `total`, and `unit` counts, followed by the existing final `ok` result.
+Without the flag, the worker still emits a single JSON result. CLI output and the
+public artwork API are unchanged. A scoped reporter is inactive outside worker
+execution; routine count updates are throttled to ten per second, while stage
+changes and final counts are immediate. All GUI consumers share an incremental
+decoder and use local monotonic clocks for task/stage timing, including silent
+backend calls. These details are transient and are not saved in projects.
+
 On Windows, package initialization sets `QT_QPA_FONTDIR` to the installed
 `SystemRoot/Fonts` directory before Qt starts, unless the user already supplied
 that variable. Qt's offscreen backend needs this path for editable lettering and

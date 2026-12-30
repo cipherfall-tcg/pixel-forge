@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added live stage details and task/stage elapsed timers for conversions, recipe
+  steps, exports, editor previews, and palette analysis. Measured row, rectangle,
+  color, and PDF-card counts appear where available; queue percentages retain
+  their completed-task meaning.
+
 ## 0.3.1
 
 - Fixed Windows headless text/font discovery for editable layers and print exports.

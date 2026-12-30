@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 from . import editing, pixel_tools, text_layers
 from .edit_document import EditDocument
 from .editor_tools import EditorToolsMixin
+from .progress_ui import ProgressDetails, WorkerFeedback
 from .runtime import worker_command
 from .widgets import AnimatedProgressBar
 
@@ -412,6 +413,8 @@ class PaletteDialog(QDialog):
             )
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
+        self.progress_details = ProgressDetails()
+        layout.addWidget(self.progress_details)
         row = QHBoxLayout()
         self.count = QSpinBox()
         self.count.setRange(1, 256)
@@ -463,6 +466,12 @@ class PaletteDialog(QDialog):
         command = worker_command()
         process.setProgram(command[0])
         process.setArguments(command[1:])
+        WorkerFeedback(
+            process,
+            request,
+            self.progress_details,
+            "Palette analysis" if kind == "palette_analyze" else "Palette merge suggestions",
+        )
         process.started.connect(
             lambda: (process.write(json.dumps(request).encode()), process.closeWriteChannel())
         )
@@ -476,6 +485,7 @@ class PaletteDialog(QDialog):
 
     def palette_failed(self, process, error):
         if error == QProcess.ProcessError.FailedToStart and self.process is process:
+            process.feedback.stop("Failed")
             self.info.setText(process.errorString())
             self.process = None
             process.deleteLater()
@@ -484,11 +494,7 @@ class PaletteDialog(QDialog):
         if self.process is not process:
             return
         try:
-            result = json.loads(
-                bytes(process.readAllStandardOutput()).decode().strip().splitlines()[-1]
-            )
-            if code or not result.get("ok"):
-                raise ValueError(result.get("error", "Palette analysis failed"))
+            process.feedback.result(code)
             data = json.loads(target.read_text())
             if kind == "palette_analyze":
                 self.model.beginResetModel()
@@ -510,6 +516,7 @@ class PaletteDialog(QDialog):
                 )
             self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
         except Exception as error:
+            self.progress_details.finish("Failed")
             self.info.setText(str(error))
         self.process = None
         process.deleteLater()
@@ -517,6 +524,7 @@ class PaletteDialog(QDialog):
     def done(self, result):
         if self.process:
             process, self.process = self.process, None
+            process.feedback.stop()
             process.kill()
             process.waitForFinished(3000)
             process.deleteLater()
@@ -769,6 +777,8 @@ class EditorDialog(EditorToolsMixin, QDialog):
         self.processing.setRange(0, 1)
         self.processing.setValue(0)
         side.addWidget(self.processing)
+        self.progress_details = ProgressDetails()
+        side.addWidget(self.progress_details)
         self.apply_operation = QPushButton("Apply preview")
         self.apply_operation.setEnabled(False)
         self.apply_operation.clicked.connect(self.accept_preview)
@@ -1005,6 +1015,9 @@ class EditorDialog(EditorToolsMixin, QDialog):
             params=params,
             max_mp=self.max_mp,
         )
+        WorkerFeedback(
+            process, request, self.progress_details, "Preview · " + operation.replace("_", " ")
+        )
         process.started.connect(
             lambda: (process.write(json.dumps(request).encode()), process.closeWriteChannel())
         )
@@ -1023,6 +1036,7 @@ class EditorDialog(EditorToolsMixin, QDialog):
 
     def preview_failed(self, process, error):
         if error == QProcess.ProcessError.FailedToStart and self.process is process:
+            process.feedback.stop("Failed")
             self.status.setText(process.errorString())
             self.release_process(process)
 
@@ -1039,11 +1053,8 @@ class EditorDialog(EditorToolsMixin, QDialog):
     def preview_finished(self, process, target, code):
         if self.process is not process:
             return
-        output = bytes(process.readAllStandardOutput())
         try:
-            result = json.loads(output.decode().strip().splitlines()[-1])
-            if code or not result.get("ok"):
-                raise ValueError(result.get("error", "Preview failed"))
+            process.feedback.result(code)
             with Image.open(target) as image:
                 self.preview = image.convert("RGBA")
             if self.canvas.mask() is not None:
@@ -1059,6 +1070,7 @@ class EditorDialog(EditorToolsMixin, QDialog):
                 "Preview only. Apply preview to commit this operation, or discard it."
             )
         except Exception as error:
+            self.progress_details.finish("Failed")
             self.status.setText(str(error))
             self.preview = None
         self.release_process(process)
@@ -1070,6 +1082,7 @@ class EditorDialog(EditorToolsMixin, QDialog):
         if self.process:
             process = self.process
             self.process = None
+            process.feedback.stop()
             try:
                 import psutil
 
@@ -1210,6 +1223,8 @@ class BatchEditDialog(QDialog):
         )
         self.info.setWordWrap(True)
         side.addWidget(self.info)
+        self.progress_details = ProgressDetails()
+        side.addWidget(self.progress_details)
         self.rasterize = QCheckBox("Rasterize general SVG inputs")
         side.addWidget(self.rasterize)
         preview = QPushButton("Preview on current image")
@@ -1261,6 +1276,9 @@ class BatchEditDialog(QDialog):
         command = worker_command()
         process.setProgram(command[0])
         process.setArguments(command[1:])
+        WorkerFeedback(
+            process, request, self.progress_details, "Batch preview · " + op.replace("_", " ")
+        )
         process.started.connect(
             lambda: (process.write(json.dumps(request).encode()), process.closeWriteChannel())
         )
@@ -1272,6 +1290,7 @@ class BatchEditDialog(QDialog):
 
     def failed_preview(self, process, error):
         if error == QProcess.ProcessError.FailedToStart and process is self.process:
+            process.feedback.stop("Failed")
             self.info.setText(process.errorString())
             self.process = None
             process.deleteLater()
@@ -1282,11 +1301,7 @@ class BatchEditDialog(QDialog):
         if process is not self.process:
             return
         try:
-            result = json.loads(
-                bytes(process.readAllStandardOutput()).decode().strip().splitlines()[-1]
-            )
-            if code or not result.get("ok"):
-                raise ValueError(result.get("error", "Preview failed"))
+            result = process.feedback.result(code)
             if self.preview_key != json.dumps(
                 [self.controls.operation.currentData(), self.controls.params()], sort_keys=True
             ):
@@ -1305,6 +1320,7 @@ class BatchEditDialog(QDialog):
             )
         except Exception as error:
             self.preview_key = None
+            self.progress_details.finish("Failed")
             self.info.setText(str(error))
         self.process = None
         process.deleteLater()
@@ -1329,6 +1345,7 @@ class BatchEditDialog(QDialog):
     def done(self, result):
         if self.process:
             process, self.process = self.process, None
+            process.feedback.stop()
             process.kill()
             process.waitForFinished(3000)
             process.deleteLater()
